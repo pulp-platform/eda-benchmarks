@@ -8,4 +8,5 @@
 -DTOPLEVEL_NAME=ibex_riscv_compliance
 -LDFLAGS
 -pthread -lutil -lelf
+-GBaseIsa=0
 -GRV32ZC=3

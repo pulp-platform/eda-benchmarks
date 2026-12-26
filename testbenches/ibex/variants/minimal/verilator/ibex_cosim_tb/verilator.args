@@ -8,3 +8,4 @@
 -DTOPLEVEL_NAME=ibex_simple_system
 -LDFLAGS
 -pthread -lutil -lelf
+-GBaseIsa=0

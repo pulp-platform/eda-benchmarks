@@ -1,2 +1,4 @@
+main/rtl/ibex_tracer_pkg.sv
+main/rtl/ibex_tracer.sv
 main/dv/verilator/simple_system_cosim/ibex_simple_system_cosim_checker.sv
 main/dv/verilator/simple_system_cosim/ibex_simple_system_cosim_checker_bind.sv

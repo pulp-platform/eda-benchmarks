@@ -8,12 +8,13 @@
 -DTOPLEVEL_NAME=ibex_riscv_compliance
 -LDFLAGS
 -pthread -lutil -lelf
+-GBaseIsa=0
 -GPMPEnable=1
 -GPMPNumRegions=16
 -GMHPMCounterNum=10
 -GMHPMCounterWidth=64
 -GRV32M=3
--GRV32B=3
+-GRV32B=2
 -GRV32ZC=3
 -GBranchTargetALU=1
 -GWritebackStage=1
