@@ -1,0 +1,67 @@
+diff --git a/openroad/syn/src/flow/export.cc b/openroad/syn/src/flow/export.cc
+index 71d8fee..68154c7 100644
+--- a/openroad/syn/src/flow/export.cc
++++ b/openroad/syn/src/flow/export.cc
+@@ -266,6 +266,62 @@ void exportToOdb(Graph& g,
+       return;
+     }
+ 
++    if (auto* other = inst->try_as<Other>()) {
++      std::string master_name = other->cellType();
++      for (const auto& port : other->ports()) {
++        if (port.direction == Other::Port::kInOut) {
++          logger->error(utl::SYN,
++                        1000,
++                        "Export to ODB: blackbox '{}' has unsupported inout '{}'",
++                        other->cellType(),
++                        port.name);
++        }
++        master_name += "$" + port.name + "$"
++                       + std::to_string(port.direction) + "$"
++                       + std::to_string(port.width);
++      }
++      auto* lib = db->findLib("syn_blackboxes");
++      if (!lib) {
++        lib = odb::dbLib::create(db, "syn_blackboxes", tech);
++      }
++      auto* master = lib->findMaster(master_name.c_str());
++      if (!master) {
++        master = odb::dbMaster::create(lib, master_name.c_str());
++        master->setType(odb::dbMasterType::BLOCK_BLACKBOX);
++        for (const auto& port : other->ports()) {
++          for (uint32_t i = 0; i < port.width; i++) {
++            const std::string pin = port.width == 1
++                                        ? port.name
++                                        : port.name + "[" + std::to_string(i) + "]";
++            odb::dbMTerm::create(master,
++                                pin.c_str(),
++                                port.direction == Other::Port::kInput
++                                    ? odb::dbIoType::INPUT
++                                    : odb::dbIoType::OUTPUT,
++                                odb::dbSigType::SIGNAL);
++          }
++        }
++        master->setFrozen();
++      }
++      const std::string inst_name = "u" + std::to_string(inst_counter++);
++      auto* dbinst = odb::dbInst::create(block, master, inst_name.c_str());
++      const BundleView out = g.output(inst);
++      uint32_t output_idx = 0;
++      for (const auto& port : other->ports()) {
++        for (uint32_t i = 0; i < port.width; i++) {
++          const std::string pin = port.width == 1
++                                      ? port.name
++                                      : port.name + "[" + std::to_string(i) + "]";
++          const Net net = port.direction == Other::Port::kInput
++                              ? port.value[i]
++                              : out[output_idx++];
++          dbinst->getITerm(master->findMTerm(pin.c_str()))
++              ->connect(getOrCreateNet(net));
++        }
++      }
++      return;
++    }
++
+     // Anything else is unexpected at this point
+     logger->warn(utl::SYN,
+                  30,

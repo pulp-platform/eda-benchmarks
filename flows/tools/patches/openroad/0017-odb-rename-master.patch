@@ -1,0 +1,82 @@
+diff --git a/openroad/dbSta/include/db_sta/dbSta.hh b/openroad/dbSta/include/db_sta/dbSta.hh
+index c66018a..df724c6 100644
+--- a/openroad/dbSta/include/db_sta/dbSta.hh
++++ b/openroad/dbSta/include/db_sta/dbSta.hh
+@@ -169,4 +169,5 @@ class dbSta : public Sta, public odb::dbDatabaseObserver
+   // From ord::OpenRoad::Observer
+   void postReadLef(odb::dbTech* tech, odb::dbLib* library) override;
++  void postMasterRename(odb::dbMaster* master) override;
+   void postReadDef(odb::dbBlock* block) override;
+   void postReadDb(odb::dbDatabase* db) override;
+diff --git a/openroad/dbSta/src/dbSta.cc b/openroad/dbSta/src/dbSta.cc
+index 46af0c4..c4b4b35 100644
+--- a/openroad/dbSta/src/dbSta.cc
++++ b/openroad/dbSta/src/dbSta.cc
+@@ -375,4 +375,11 @@ const VertexSeq& dbSta::levelizedDrvrVertices()
+ }
+ 
++void dbSta::postMasterRename(odb::dbMaster* master)
++{
++  if (auto* cell = db_network_->dbToSta(master)) {
++    db_network_->setName(cell, master->getName());
++  }
++}
++
+ void dbSta::postReadLef(odb::dbTech* tech, odb::dbLib* library)
+ {
+diff --git a/openroad/odb/include/odb/db.h b/openroad/odb/include/odb/db.h
+index cae04b7..eaa9d90 100644
+--- a/openroad/odb/include/odb/db.h
++++ b/openroad/odb/include/odb/db.h
+@@ -5422,4 +5422,6 @@ class dbMaster : public dbObject
+   const char* getConstName() const;
+ 
++  bool rename(const char* name);
++
+   ///
+   /// Get the x,y origin of this master
+diff --git a/openroad/odb/include/odb/dbDatabaseObserver.h b/openroad/odb/include/odb/dbDatabaseObserver.h
+index 05ff663..0a99c5c 100644
+--- a/openroad/odb/include/odb/dbDatabaseObserver.h
++++ b/openroad/odb/include/odb/dbDatabaseObserver.h
+@@ -13,4 +13,5 @@ class dbChip;
+ class dbDatabase;
+ class dbLib;
++class dbMaster;
+ class dbTech;
+ 
+@@ -27,4 +28,5 @@ class dbDatabaseObserver
+   // Either pointer could be null
+   virtual void postReadLef(odb::dbTech* tech, odb::dbLib* library) = 0;
++  virtual void postMasterRename(dbMaster*) {}
+   virtual void postReadDef(odb::dbBlock* block) = 0;
+   virtual void postReadFloorplanDef(odb::dbBlock*) {}
+diff --git a/openroad/odb/src/db/dbMaster.cpp b/openroad/odb/src/db/dbMaster.cpp
+index 8ff60d1..77f194d 100644
+--- a/openroad/odb/src/db/dbMaster.cpp
++++ b/openroad/odb/src/db/dbMaster.cpp
+@@ -695,4 +695,24 @@ int dbMaster::getMasterId()
+ }
+ 
++bool dbMaster::rename(const char* name)
++{
++  auto* lib = (_dbLib*) getLib();
++  if (name == nullptr || *name == '\0' || lib->master_hash_.hasMember(name)) {
++    return false;
++  }
++
++  auto* master = (_dbMaster*) this;
++  char* new_name = safe_strdup(name);
++  lib->master_hash_.remove(master);
++  free(master->name_);
++  master->name_ = new_name;
++  lib->master_hash_.insert(master);
++
++  for (dbDatabaseObserver* observer : lib->getDatabase()->observers_) {
++    observer->postMasterRename(this);
++  }
++  return true;
++}
++
+ dbMaster* dbMaster::create(dbLib* lib_, const char* name_)
+ {

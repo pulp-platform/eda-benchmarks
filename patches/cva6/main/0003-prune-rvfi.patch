@@ -1,0 +1,24 @@
+diff --git a/core/cva6.sv b/core/cva6.sv
+--- a/core/cva6.sv
++++ b/core/cva6.sv
+@@ -340,6 +340,8 @@
+     input logic clic_kill_req_i,  // kill request
+     output logic clic_kill_ack_o,  // kill acknowledge
++`ifndef PULP_BENCHMARK_PRUNE_RVFI
+     // Probes to build RVFI, can be left open when not used - RVFI
+     output rvfi_probes_t rvfi_probes_o,
++`endif
+     // CVXIF request - SUBSYSTEM
+     output cvxif_req_t cvxif_req_o,
+@@ -1898,4 +1900,5 @@
+ 
+ 
++`ifndef PULP_BENCHMARK_PRUNE_RVFI
+   //RVFI INSTR
+   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] rvfi_fetch_instr;
+@@ -1950,4 +1953,5 @@
+ 
+   );
++`endif
+ 
+   //pragma translate_off

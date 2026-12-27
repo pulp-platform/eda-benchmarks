@@ -1,0 +1,283 @@
+diff --git a/openroad/syn/include/syn/synthesis.h b/openroad/syn/include/syn/synthesis.h
+index 330136c59f..449dce413d 100644
+--- a/openroad/syn/include/syn/synthesis.h
++++ b/openroad/syn/include/syn/synthesis.h
+@@ -26,6 +26,16 @@ namespace syn {
+ class Graph;
+ class Net;
+ 
++enum class MultiplierArchitecture { Wallace };
++enum class AdderArchitecture { BrentKung, HanCarlson };
++
++struct BitblastOptions
++{
++  MultiplierArchitecture multiplier = MultiplierArchitecture::Wallace;
++  AdderArchitecture adder = AdderArchitecture::HanCarlson;
++  uint32_t rca_threshold = 4;
++};
++
+ namespace acd {
+ class Resynthesis;
+ }
+@@ -88,7 +98,7 @@ class Synthesis : public sta::dbStaState
+   void opt();
+ 
+   // Split wide bitwise operations into per-bit fine operations.
+-  void bitblast(bool blast_arith = true);
++  void bitblast(bool blast_arith = true, BitblastOptions options = {});
+ 
+   // Map combinational gates to library cells.
+   void mapCombinationals();
+@@ -141,7 +151,9 @@ class Synthesis : public sta::dbStaState
+ // Free-function entry points re-declared here so tests don't need to
+ // pull in the private flow/ headers. The Synthesis methods of the same
+ // names forward to these.
+-void bitblast(Graph& g, bool blast_arith = true);
++void bitblast(Graph& g,
++              bool blast_arith = true,
++              BitblastOptions options = {});
+ void mapSequentials(Graph& g,
+                     sta::Network* network,
+                     utl::Logger* logger,
+diff --git a/openroad/syn/src/flow/bitblast.cc b/openroad/syn/src/flow/bitblast.cc
+index ec777bef82..c5434e52b7 100644
+--- a/openroad/syn/src/flow/bitblast.cc
++++ b/openroad/syn/src/flow/bitblast.cc
+@@ -29,6 +29,7 @@ using Literal = ControlNet;
+ struct BitblastedOperation
+ {
+   Graph& g;
++  BitblastOptions options;
+   std::set<Net> support;
+   std::set<Net> decomposed;
+   Bundle replacement;
+@@ -279,74 +280,58 @@ struct BitblastedOperation
+     return result;
+   }
+ 
+-  // Han-Carlson parallel prefix adder: O(log n) depth.
+-  // Returns n+1 literals (sum[0..n-1], carry_out).
+   std::vector<Literal> ADDER(const std::vector<Literal>& a,
+                              const std::vector<Literal>& b,
+                              Literal cin)
+   {
+-    uint32_t n = a.size();
+-    if (n <= 4) {
++    const size_t width = a.size();
++    if (width <= options.rca_threshold) {
+       return RIPPLE_ADDER(a, b, cin);
+     }
+ 
+-    // Bit-level generate and propagate.
+-    std::vector<Literal> g(n), p(n);
+-    for (uint32_t i = 0; i < n; i++) {
+-      p[i] = XOR(a[i], b[i]);
+-      g[i] = AND(a[i], b[i]);
+-    }
+-
+-    // Incorporate carry-in into position 0.
+-    // G'[0] = G[0] | (P[0] & CI)
+-    g[0] = OR(g[0], AND(p[0], cin));
+-
+-    // Compute number of prefix levels.
+-    int levels = 0;
+-    for (uint32_t v = n; v > 1; v = (v + 1) / 2) {
+-      levels++;
+-    }
+-
+-    // Stage 1 (Brent-Kung first level): operate on odd indices.
+-    // For j odd: (g[j], p[j]) = (g[j], p[j]) ∘ (g[j-1], p[j-1])
+-    for (uint32_t j = 1; j < n; j += 2) {
+-      Literal new_g = OR(g[j], AND(p[j], g[j - 1]));
+-      Literal new_p = AND(p[j], p[j - 1]);
+-      g[j] = new_g;
+-      p[j] = new_p;
+-    }
+-
+-    // Stages 2..levels-1 (Kogge-Stone on odd indices only).
+-    for (int i = 1; i < levels; i++) {
+-      uint32_t stride = 1u << i;
+-      for (int j = (int) n - 1; j >= stride; j--) {
+-        if (j % 2 == 1) {
+-          Literal new_g = OR(g[j], AND(p[j], g[j - stride]));
+-          Literal new_p = AND(p[j], p[j - stride]);
+-          g[j] = new_g;
+-          p[j] = new_p;
+-        }
+-      }
++    std::vector<Literal> result(width);
++    std::vector<Literal> generate(width), propagate(width);
++    for (size_t i = 0; i < width; ++i) {
++      result[i] = propagate[i] = XOR(a[i], b[i]);
++      generate[i] = AND(a[i], b[i]);
+     }
++    generate.front() = OR(generate.front(), AND(propagate.front(), cin));
+ 
+-    // Final stage: fill in even indices from their odd neighbor.
+-    // For j even, j > 0: (g[j], p[j]) = (g[j], p[j]) ∘ (g[j-1], p[j-1])
+-    for (uint32_t j = 2; j < n; j += 2) {
+-      Literal new_g = OR(g[j], AND(p[j], g[j - 1]));
+-      Literal new_p = AND(p[j], p[j - 1]);
+-      g[j] = new_g;
+-      p[j] = new_p;
++    const auto combine = [&](size_t high, size_t low) {
++      generate[high] = OR(generate[high], AND(propagate[high], generate[low]));
++      propagate[high] = AND(propagate[high], propagate[low]);
++    };
++    if (options.adder == AdderArchitecture::HanCarlson) {
++      for (size_t i = 1; i < width; i += 2) {
++        combine(i, i - 1);
++      }
++      for (size_t distance = 2; distance < width; distance *= 2) {
++        for (size_t i = (width - 2) | size_t{1}; i > distance; i -= 2) {
++          combine(i, i - distance);
++        }
++      }
++      for (size_t i = 2; i < width; i += 2) {
++        combine(i, i - 1);
++      }
++    } else {
++      assert(options.adder == AdderArchitecture::BrentKung);
++      size_t distance = 1;
++      for (; distance <= width / 2; distance *= 2) {
++        for (size_t i = 2 * distance - 1; i < width; i += 2 * distance) {
++          combine(i, i - distance);
++        }
++      }
++      for (distance /= 2; distance != 0; distance /= 2) {
++        for (size_t i = 3 * distance - 1; i < width; i += 2 * distance) {
++          combine(i, i - distance);
++        }
++      }
+     }
+-
+-    // The carries are the group generates: CO[i] = g[i].
+-    // sum[i] = P_original[i] XOR CO[i-1], with CO[-1] = cin.
+-    std::vector<Literal> result;
+-    result.reserve(n + 1);
+-    for (uint32_t i = 0; i < n; i++) {
+-      Literal carry_in = (i == 0) ? cin : g[i - 1];
+-      result.push_back(XOR(XOR(a[i], b[i]), carry_in));
++    result.front() = XOR(result.front(), cin);
++    for (size_t i = 1; i < width; ++i) {
++      result[i] = XOR(result[i], generate[i - 1]);
+     }
+-    result.push_back(g[n - 1]);  // carry out
++    result.push_back(generate.back());
+     return result;
+   }
+ 
+@@ -509,8 +494,9 @@ struct BitblastedOperation
+ 
+   BitblastedOperation(Graph& graph,
+                       const Instance* inst,
+-                      std::map<LitPair, Literal>& cache)
+-      : g(graph), and_cache(cache)
++                      std::map<LitPair, Literal>& cache,
++                      BitblastOptions options)
++      : g(graph), options(options), and_cache(cache)
+   {
+     uint32_t ninputs = 0;
+     inst->visit([&](Net _net) { ++ninputs; });
+@@ -820,7 +806,7 @@ struct BitblastedOperation
+   }
+ };
+ 
+-void bitblast(Graph& g, bool blast_arith)
++void bitblast(Graph& g, bool blast_arith, BitblastOptions options)
+ {
+   g.normalize();
+ 
+@@ -835,7 +821,7 @@ void bitblast(Graph& g, bool blast_arith)
+                 || inst->is<SDivTrunc>() || inst->is<SModTrunc>()
+                 || inst->is<SDivFloor>() || inst->is<SModFloor>()))
+         || inst->is<And>() || inst->is<Or>() || inst->is<Andnot>()) {
+-      BitblastedOperation(g, inst, cache).commit(inst);
++      BitblastedOperation(g, inst, cache, options).commit(inst);
+     }
+   });
+ }
+diff --git a/openroad/syn/src/synthesis.cpp b/openroad/syn/src/synthesis.cpp
+index d0d6bc6318..e25cc8558c 100644
+--- a/openroad/syn/src/synthesis.cpp
++++ b/openroad/syn/src/synthesis.cpp
+@@ -313,13 +313,13 @@ void Synthesis::opt()
+   constantFold(*graph_);
+ }
+ 
+-void Synthesis::bitblast(bool blast_arith)
++void Synthesis::bitblast(bool blast_arith, BitblastOptions options)
+ {
+   if (!graph_) {
+     logger_->error(utl::SYN, 7, "No graph. Run syn::elaborate first.");
+     return;
+   }
+-  syn::bitblast(*graph_, blast_arith);
++  syn::bitblast(*graph_, blast_arith, options);
+ }
+ 
+ void Synthesis::mapCombinationals()
+diff --git a/openroad/syn/src/synthesis.i b/openroad/syn/src/synthesis.i
+index 40bf60534d..c473d053d9 100644
+--- a/openroad/syn/src/synthesis.i
++++ b/openroad/syn/src/synthesis.i
+@@ -123,10 +123,14 @@ opt_cmd()
+ }
+ 
+ void
+-bitblast_cmd(bool blast_arith=true)
++bitblast_impl_cmd(bool blast_arith, bool han_carlson, unsigned int rca_threshold)
+ {
+   syn::Synthesis* synthesis = ord::OpenRoad::openRoad()->getSynthesis();
+-  synthesis->bitblast(blast_arith);
++  synthesis->bitblast(
++      blast_arith,
++      {.adder = han_carlson ? syn::AdderArchitecture::HanCarlson
++                           : syn::AdderArchitecture::BrentKung,
++       .rca_threshold = rca_threshold});
+ }
+ 
+ void
+diff --git a/openroad/syn/src/synthesis.tcl b/openroad/syn/src/synthesis.tcl
+index 2cdf99b4e4..1b6cdce697 100644
+--- a/openroad/syn/src/synthesis.tcl
++++ b/openroad/syn/src/synthesis.tcl
+@@ -44,6 +44,38 @@ proc synthesize { args } {
+ }
+ 
+ namespace eval syn {
++proc bitblast_cmd { args } {
++  sta::parse_key_args "syn::bitblast_cmd" args keys {-multiplier -adder -rca_threshold}
++  sta::check_argc_eq0or1 "syn::bitblast_cmd" $args
++
++  set blast_arith true
++  if { [llength $args] == 1 } {
++    set blast_arith [lindex $args 0]
++  }
++  set multiplier wallace
++  if { [info exists keys(-multiplier)] } {
++    set multiplier $keys(-multiplier)
++  }
++  if { $multiplier ne "wallace" } {
++    error "syn::bitblast_cmd -multiplier must be wallace"
++  }
++  set adder han_carlson
++  if { [info exists keys(-adder)] } {
++    set adder $keys(-adder)
++  }
++  if { $adder ni {brent_kung han_carlson} } {
++    error "syn::bitblast_cmd -adder must be brent_kung or han_carlson"
++  }
++  set rca_threshold 4
++  if { [info exists keys(-rca_threshold)] } {
++    set rca_threshold $keys(-rca_threshold)
++    if { ![string is integer -strict $rca_threshold] || $rca_threshold < 0 } {
++      error "syn::bitblast_cmd -rca_threshold must be a nonnegative integer"
++    }
++  }
++  bitblast_impl_cmd $blast_arith [expr { $adder eq "han_carlson" }] $rca_threshold
++}
++
+ proc remove_ports { pattern } {
+   remove_ports_cmd $pattern
+ }

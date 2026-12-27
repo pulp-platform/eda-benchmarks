@@ -1,0 +1,36 @@
+# Copyright (c) 2026 ETH Zurich and University of Bologna.
+# SPDX-License-Identifier: Apache-2.0
+
+alias b   "balance -v"
+alias rw  "rewrite -v"
+alias rwz "rewrite -v -z"
+alias rf  "refactor -v"
+alias rfz "refactor -v -z"
+alias rs  "resub -v"
+
+alias resyn    "b; rw; rwz; b; rwz; b"
+alias resyn2   "b; rw; rf; b; rw; rwz; b; rfz; rwz; b"
+alias resyn2rs "b; rs -K 6; rw; rs -K 6 -N 2; rf; rs -K 8; b; rs -K 8 -N 2; rw; rs -K 10; rwz; rs -K 10 -N 2; b; rs -K 12; rfz; rs -K 12 -N 2; rwz; b"
+
+strash
+echo STAGE_read_aig_and_strash; print_stats; time
+resyn
+echo STAGE_resyn_1; print_stats; time
+if -v -y -K 6
+echo STAGE_lms_1; print_stats; time
+if -v -K 6
+echo STAGE_lutmap; print_stats; time
+mfs2 -v
+echo STAGE_mfs2; print_stats; time
+strash
+echo STAGE_strash_to_unmap; print_stats; time
+resyn
+echo STAGE_resyn_2; print_stats; time
+if -v -y -K 6
+echo STAGE_lms_2; print_stats; time
+resyn2
+echo STAGE_resyn2; print_stats; time
+if -v -y -K 6
+echo STAGE_lms_3; print_stats; time
+resyn2rs
+echo STAGE_resyn2rs; print_stats; time

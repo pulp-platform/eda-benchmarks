@@ -1,0 +1,22 @@
+--- a/latch_scm/register_file_1r_1w.sv
++++ b/latch_scm/register_file_1r_1w.sv
+@@ -155,6 +155,13 @@
+     //-- Use active low, i.e. transparent on low latches as storage elements
+     //-- Data is sampled on rising clock edge
+ 
++`ifdef PULP_BENCHMARK_SYN
++  for (genvar word = 0; word < NUM_WORDS; word++) begin : gen_word_latches
++    bench_latch_high #(.WIDTH(DATA_WIDTH)) i_latch (
++      .clk_i(ClocksxC[word]), .d_i(WDataIntxD), .q_o(MemContentxDP[word])
++    );
++  end
++`else
+     always_latch
+     begin : latch_wdata
+         for(k=0; k<NUM_WORDS; k++)
+@@ -164,4 +171,5 @@
+         end
+     end
+ 
++`endif
+ endmodule

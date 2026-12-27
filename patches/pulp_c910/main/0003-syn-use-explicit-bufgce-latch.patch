@@ -1,0 +1,16 @@
+--- a/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/common/rtl/BUFGCE.v
++++ b/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/common/rtl/BUFGCE.v
+@@ -26,2 +26,7 @@
+ 
++`ifdef PULP_BENCHMARK_SYN
++wire clk_en;
++bench_latch_low i_gate_latch (.clk_i(I), .d_i(CE), .q_o(clk_en));
++assign O = I && clk_en;
++`else
+ reg    clk_en_af_latch;
+@@ -39,3 +44,4 @@
+ assign O = I && clk_en ;
+-   
++`endif
++
+ endmodule   

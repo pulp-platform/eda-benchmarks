@@ -1,0 +1,168 @@
+diff --git a/openroad/dbSta/src/dbNetwork.cc b/openroad/dbSta/src/dbNetwork.cc
+index 38060f6..4ae7314 100644
+--- a/openroad/dbSta/src/dbNetwork.cc
++++ b/openroad/dbSta/src/dbNetwork.cc
+@@ -55,6 +55,8 @@ Recommended conclusion: use map for concrete cells. They are invariant.
+ #include <map>
+ #include <memory>
+ #include <set>
++#include <sstream>
++#include <stdexcept>
+ #include <string>
+ #include <string_view>
+ #include <unordered_set>
+@@ -1637,8 +1639,48 @@ Port* dbModulePortIterator::next()
+   return (reinterpret_cast<Port*>(ret));
+ }
+ 
++class OrderedPortIterator : public CellPortIterator
++{
++ public:
++  OrderedPortIterator(const dbNetwork* network,
++                      CellPortIterator* ports,
++                      const std::string& order)
++  {
++    std::unique_ptr<CellPortIterator> iter(ports);
++    std::map<std::string, Port*> by_name;
++    while (iter->hasNext()) {
++      Port* port = iter->next();
++      by_name.emplace(network->ConcreteNetwork::name(port), port);
++    }
++    std::istringstream names(order);
++    std::string name;
++    while (std::getline(names, name)) {
++      if (auto entry = by_name.extract(name)) {
++        ports_.push_back(entry.mapped());
++      }
++    }
++    if (!by_name.empty()) {
++      throw std::runtime_error("ODB port missing from recorded port order: "
++                               + by_name.begin()->first);
++    }
++  }
++
++  bool hasNext() override { return index_ < ports_.size(); }
++  Port* next() override { return ports_[index_++]; }
++
++ private:
++  std::vector<Port*> ports_;
++  size_t index_ = 0;
++};
++
+ CellPortIterator* dbNetwork::portIterator(const Cell* cell) const
+ {
++  if (cell == top_cell_ && block_) {
++    if (auto* order = odb::dbStringProperty::find(block_, "port_order")) {
++      return new OrderedPortIterator(
++          this, ConcreteNetwork::portIterator(cell), order->getValue());
++    }
++  }
+   if (isConcreteCell(cell) || cell == top_cell_) {
+     return ConcreteNetwork::portIterator(cell);
+   }
+diff --git a/openroad/dbSta/src/dbReadVerilog.cc b/openroad/dbSta/src/dbReadVerilog.cc
+index 0e61cac..b9a47e8 100644
+--- a/openroad/dbSta/src/dbReadVerilog.cc
++++ b/openroad/dbSta/src/dbReadVerilog.cc
+@@ -312,7 +312,9 @@ void Verilog2db::recordBusPortsOrder()
+   Cell* top_cell = network_->cell(network_->topInstance());
+-  std::unique_ptr<CellPortIterator> bus_iter{network_->portIterator(top_cell)};
+-  while (bus_iter->hasNext()) {
+-    Port* port = bus_iter->next();
++  std::string order;
++  std::unique_ptr<CellPortIterator> port_iter{network_->portIterator(top_cell)};
++  while (port_iter->hasNext()) {
++    Port* port = port_iter->next();
++    const std::string port_name = network_->name(port);
++    order += port_name + "\n";
+     if (network_->isBus(port)) {
+-      const std::string port_name = network_->name(port);
+       const std::string cell_name = network_->name(top_cell);
+@@ -332,2 +334,7 @@ void Verilog2db::recordBusPortsOrder()
+   }
++  if (auto* prop = odb::dbStringProperty::find(block_, "port_order")) {
++    prop->setValue(order.c_str());
++  } else {
++    odb::dbStringProperty::create(block_, "port_order", order.c_str());
++  }
+ }
+diff --git a/openroad/syn/src/flow/export.cc b/openroad/syn/src/flow/export.cc
+index 68154c7..c313d3c 100644
+--- a/openroad/syn/src/flow/export.cc
++++ b/openroad/syn/src/flow/export.cc
+@@ -55,6 +55,34 @@ void exportToOdb(Graph& g,
+   block->setDefUnits(tech->getLefUnits());
+   auto* network = sta->getDbNetwork();
+ 
++  std::string order;
++  for (const auto& name : g.portOrder()) {
++    order += name + "\n";
++  }
++  if (!order.empty()) {
++    odb::dbStringProperty::create(block, "port_order", order.c_str());
++  }
++  for (const auto& [name, decl] : g.portDeclarations()) {
++    if (decl.left < decl.right) {
++      const std::string key = "bus_msb_first " + name + " " + block_name;
++      odb::dbBoolProperty::create(block, key.c_str(), false);
++    }
++  }
++  const auto bitName = [&](const std::string& name,
++                           uint32_t bit,
++                           bool is_vector) {
++    int64_t index = bit;
++    const auto it = g.portDeclarations().find(name);
++    if (it != g.portDeclarations().end()) {
++      const auto& decl = it->second;
++      index = decl.right + (decl.left < decl.right ? -index : index);
++    }
++    if (!is_vector && index == 0) {
++      return name;
++    }
++    return name + "[" + std::to_string(index) + "]";
++  };
++
+   // Collect net names from Name instances
+   std::vector<std::string> net_names(g.tableSize());
+   g.forEachInstance([&](const Instance* inst) {
+@@ -85,12 +113,10 @@ void exportToOdb(Graph& g,
+       if (!net_names[id].empty()) {
+         continue;  // first name wins
+       }
+-      if (!name_inst->isVector()) {
+-        net_names[id] = name_inst->nameStr() + suffix;
+-      } else {
+-        net_names[id] = name_inst->nameStr() + "["
+-                        + std::to_string(name_inst->from() + i) + "]" + suffix;
+-      }
++      net_names[id] = bitName(name_inst->nameStr(),
++                              name_inst->from() + i,
++                              name_inst->isVector())
++                      + suffix;
+     }
+   });
+ 
+@@ -154,10 +180,7 @@ void exportToOdb(Graph& g,
+     if (auto* input = inst->try_as<Input>()) {
+       BundleView out = g.output(inst);
+       for (uint32_t i = 0; i < out.width(); i++) {
+-        std::string name = input->name();
+-        if (out.width() > 1) {
+-          name += "[" + std::to_string(i) + "]";
+-        }
++        const std::string name = bitName(input->name(), i, out.width() > 1);
+         auto* net = odb::dbNet::create(block, name.c_str());
+         net2db[Graph::netId(out[i])] = net;
+         auto* bterm = odb::dbBTerm::create(net, name.c_str());
+@@ -169,10 +192,7 @@ void exportToOdb(Graph& g,
+     if (auto* output = inst->try_as<Output>()) {
+       const Bundle& value = output->value();
+       for (uint32_t i = 0; i < value.width(); i++) {
+-        std::string name = output->name();
+-        if (value.width() > 1) {
+-          name += "[" + std::to_string(i) + "]";
+-        }
++        const std::string name = bitName(output->name(), i, value.width() > 1);
+         auto* net = getOrCreateNet(value[i]);
+         auto* bterm = odb::dbBTerm::create(net, name.c_str());
+         bterm->setIoType(odb::dbIoType::OUTPUT);

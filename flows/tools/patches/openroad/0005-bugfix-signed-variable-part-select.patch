@@ -1,0 +1,80 @@
+diff --git a/openroad/syn/src/elab/backend_builder.cc b/openroad/syn/src/elab/backend_builder.cc
+index 9ba7fed003..532f811541 100644
+--- a/openroad/syn/src/elab/backend_builder.cc
++++ b/openroad/syn/src/elab/backend_builder.cc
+@@ -438,18 +438,56 @@ ir::Value BackendGraphBuilder::Mux(ir::Value a, ir::Value b, ir::Net s)
+   return fromBundle(graph().add<syn::Mux>(s.raw_, toBundle(b), toBundle(a)));
+ }
+ 
++namespace {
++
++syn::Bundle lowerShift(syn::Graph& graph,
++                       const syn::Bundle& data,
++                       const syn::Bundle& amount,
++                       bool amount_signed,
++                       bool undef_fill)
++{
++  const auto right_shift = [&](const syn::Bundle& value,
++                               const syn::Bundle& distance) {
++    return undef_fill ? graph.add<syn::XShr>(value, distance, 1)
++                      : graph.add<syn::UShr>(value, distance, 1);
++  };
++  if (!amount_signed || amount.empty() || amount.msb() == syn::Net::zero()) {
++    return right_shift(data, amount);
++  }
++
++  const auto inverted = graph.add<syn::Not>(amount);
++  const auto magnitude = graph
++                             .add<syn::Adc>(inverted,
++                                            syn::Bundle::zero(amount.width()),
++                                            syn::Net::one())
++                             .slice(0, amount.width());
++  const auto reverse = [](const syn::Bundle& value) {
++    std::vector<syn::Net> bits;
++    bits.reserve(value.width());
++    for (uint32_t i = value.width(); i > 0; --i) {
++      bits.push_back(value[i - 1]);
++    }
++    return syn::Bundle::fromVec(std::move(bits));
++  };
++  const auto left = undef_fill
++                        ? reverse(right_shift(reverse(data), magnitude))
++                        : syn::Bundle(graph.add<syn::Shl>(data, magnitude, 1));
++  if (amount.msb() == syn::Net::one()) {
++    return left;
++  }
++  return graph.add<syn::Mux>(amount.msb(), left, right_shift(data, amount));
++}
++
++}
++
+ ir::Value BackendGraphBuilder::Shift(ir::Value a,
+                                      ir::Value s,
+                                      bool s_signed,
+                                      uint64_t result_width)
+ {
+-  (void) s_signed;
+-  auto& g = graph();
+   auto ab = toBundle(a);
+-  auto sb = toBundle(s);
+-  // Use right shift (UShr) for positive shift amounts
+   ab = ab.zeroExtend(std::max((uint32_t) result_width, ab.width()));
+-  syn::Bundle result = g.add<syn::UShr>(ab, sb, 1);
++  auto result = lowerShift(graph(), ab, toBundle(s), s_signed, false);
+   return fromBundle(result.slice(0, result_width));
+ }
+ 
+@@ -458,12 +496,9 @@ ir::Value BackendGraphBuilder::Shiftx(ir::Value a,
+                                       bool s_signed,
+                                       uint64_t result_width)
+ {
+-  (void) s_signed;
+-  auto& g = graph();
+   auto ab = toBundle(a);
+-  auto sb = toBundle(s);
+   ab = ab.zeroExtend(std::max((uint32_t) result_width, ab.width()));
+-  syn::Bundle result = g.add<syn::XShr>(ab, sb, 1);
++  auto result = lowerShift(graph(), ab, toBundle(s), s_signed, true);
+   return fromBundle(result.slice(0, result_width));
+ }
+ 

@@ -1,0 +1,118 @@
+diff --git a/MODULE.bazel b/MODULE.bazel
+index cc208d596d..43a65c2004 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -176,6 +176,11 @@ bazel_dep(name = "spdlog", version = "1.17.0")
+ # sv-elab: the SystemVerilog frontend whose sources src/syn/src/elab
+ # compiles
+ bazel_dep(name = "sv-elab", version = "2026-11-24")
++single_version_override(
++    module_name = "sv-elab",
++    patch_strip = 1,
++    patches = ["//bazel/sv-elab-patches:0001-parallel-unique-cases.patch"],
++)
+ bazel_dep(name = "tcl_lang", version = "9.0.2.bcr.2")
+ bazel_dep(name = "tcmalloc", version = "0.0.0-20250927-12f2552")
+ bazel_dep(name = "yaml-cpp", version = "0.9.0")
+diff --git a/bazel/sv-elab-patches/0001-parallel-unique-cases.patch b/bazel/sv-elab-patches/0001-parallel-unique-cases.patch
+new file mode 100644
+index 0000000000..0446d3b132
+--- /dev/null
++++ b/bazel/sv-elab-patches/0001-parallel-unique-cases.patch
+@@ -0,0 +1,89 @@
++--- a/src/statements.h
+++++ b/src/statements.h
++@@ -319,8 +319,34 @@
++ 		return netlist.Bmux(bmux_a, dispatch.extract(0, width));
++ 	}
++ 
+++	bool disjoint_branches() const
+++	{
+++		for (size_t i = 0; i < branch_updates.size(); ++i) {
+++			const auto &left = std::get<0>(branch_updates[i]).compare;
+++			for (size_t j = i + 1; j < branch_updates.size(); ++j) {
+++				const auto &right = std::get<0>(branch_updates[j]).compare;
+++				for (const auto &a : left) {
+++					for (const auto &b : right) {
+++						bool conflict = false;
+++						for (size_t bit = 0; bit < a.size() && bit < b.size(); ++bit) {
+++							const auto x = a.bits[bit], y = b.bits[bit];
+++							if ((x == PatternBit(Trit::S0) && y == PatternBit(Trit::S1)) ||
+++								(x == PatternBit(Trit::S1) && y == PatternBit(Trit::S0))) {
+++								conflict = true;
+++								break;
+++							}
+++						}
+++						if (!conflict)
+++							return false;
+++					}
+++				}
+++			}
+++		}
+++		return true;
+++	}
+++
++ 	void finish(NetlistContext &netlist, bool full_case = false,
++-			[[maybe_unused]] bool parallel_case = false)
+++			bool parallel_case = false)
++ 	{
++ 		if (!full_case)
++ 			full_case = detect_full_case();
++@@ -361,6 +387,50 @@
++ 										  background.extract(done, chunk.bitwidth()), full_case));
++ 				done += chunk.bitwidth();
++ 			}
+++		} else if (parallel_case && disjoint_branches()) {
+++			bool has_default = false;
+++			ir::Net any_match = Trit::S0;
+++			for (const auto &[info, target, updates] : branch_updates) {
+++				if (info.compare.empty())
+++					has_default = true;
+++				else
+++					any_match = netlist.LogicOr(any_match, info.cond);
+++			}
+++			const ir::Net no_match = netlist.LogicNot(any_match);
+++			int done = 0;
+++			for (auto chunk : updated_anybranch.chunks()) {
+++				const auto width = chunk.bitwidth();
+++				if (eos_variables.count(chunk.variable)) {
+++					done += width;
+++					continue;
+++				}
+++				const auto previous = background.extract(done, width);
+++				ir::Value combined = ir::Net(Trit::S0).repeat(width);
+++				const auto mask = [&](ir::Value data, ir::Net select) {
+++					return netlist.Biop(ast::BinaryOperator::BinaryAnd, std::move(data),
+++							select.repeat(width), false, false, width);
+++				};
+++				const auto merge = [&](ir::Value term) {
+++					combined = netlist.Biop(ast::BinaryOperator::BinaryOr,
+++							std::move(combined), std::move(term), false, false, width);
+++				};
+++				for (const auto &[info, target, updates] : branch_updates) {
+++					ir::Value value;
+++					for (size_t i = 0; i < width; ++i) {
+++						const auto bit = std::lower_bound(target.begin(), target.end(), chunk[i]);
+++						if (bit != target.end() && *bit == chunk[i])
+++							value.append(updates[bit - target.begin()]);
+++						else
+++							value.append(previous[i]);
+++					}
+++					const bool is_default = info.compare.empty();
+++					merge(mask(std::move(value), is_default ? no_match : info.cond));
+++				}
+++				if (!has_default && !full_case)
+++					merge(mask(previous, no_match));
+++				vstate.set(chunk, std::move(combined));
+++				done += width;
+++			}
++ 		} else {
++ 			for (auto it = branch_updates.rbegin(); it != branch_updates.rend(); it++) {
++ 				auto &[info, target, updates] = *it;
+diff --git a/bazel/sv-elab-patches/BUILD.bazel b/bazel/sv-elab-patches/BUILD.bazel
+new file mode 100644
+index 0000000000..f223eb5b60
+--- /dev/null
++++ b/bazel/sv-elab-patches/BUILD.bazel
+@@ -0,0 +1 @@
++exports_files(["0001-parallel-unique-cases.patch"])

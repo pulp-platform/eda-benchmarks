@@ -3,7 +3,7 @@
 
 # Shared Yosys-Slang elaboration flow.
 
-source [file join [file dirname [info script]] yosys.tcl]
+source [file join [file dirname [info script]] yosys-routines.tcl]
 
 if {$env(BENCH_AST) eq "1"} {
     lappend slang_args --ast-compilation-only
@@ -13,4 +13,9 @@ if {$env(BENCH_AST) eq "1"} {
 
 read_rtl
 yosys hierarchy -check -top $top
+if {$fully_flatten} {
+    yosys setattr -mod -unset keep_hierarchy
+    yosys setattr -unset keep_hierarchy
+    yosys flatten
+}
 yosys stat -tech cmos

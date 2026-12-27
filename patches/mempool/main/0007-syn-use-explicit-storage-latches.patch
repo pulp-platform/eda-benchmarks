@@ -1,0 +1,22 @@
+--- a/hardware/deps/scm/latch_scm/register_file_1r_1w.sv
++++ b/hardware/deps/scm/latch_scm/register_file_1r_1w.sv
+@@ -142,6 +142,13 @@
+   //-- Data is sampled on rising clock edge
+ 
+   /* verilator lint_off NOLATCH */
++`ifdef PULP_BENCHMARK_SYN
++  for (genvar word = 0; word < NUM_WORDS; word++) begin : gen_word_latches
++    bench_latch_high #(.WIDTH(DATA_WIDTH)) i_latch (
++      .clk_i(ClocksxC[word]), .d_i(WDataIntxD), .q_o(MemContentxDP[word])
++    );
++  end
++`else
+   always_latch begin : latch_wdata
+     for(k=0; k<NUM_WORDS; k++) begin : w_WordIter
+       if( ClocksxC[k] == 1'b1)
+@@ -150,4 +157,5 @@
+   end
+   /* verilator lint_on NOLATCH */
+ 
++`endif
+ endmodule

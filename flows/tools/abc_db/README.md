@@ -1,0 +1,1 @@
+The ABC Lazy Man's Synthesis (LMS) library is an unchanged copy from [PULP Croc at commit e9a7744](https://github.com/pulp-platform/croc/blob/e9a7744a115869db338876a47eb3924217e08d43/yosys/src/lazy_man_synth_library.aig). See [LICENSE.croc.md](LICENSE.croc.md) for Croc's Solderpad Hardware License v0.51.

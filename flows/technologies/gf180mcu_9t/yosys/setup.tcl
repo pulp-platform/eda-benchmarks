@@ -20,7 +20,7 @@ if {![regsub {\}\s*$} $library_header {} library_header]} {
     error "Invalid Liberty header: $liberty_header"
 }
 
-set liberty_file [file join $::env(BENCH_REPORT_DIR) gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib]
+set liberty_file [file join $::env(BENCH_RESULTS_DIR) gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib]
 set merged_file [open $liberty_file w]
 puts $merged_file $library_header
 foreach cell_file $cell_files {

@@ -38,7 +38,7 @@ package pulp_benchmark_snitch_cluster_pkg;
   } snitch_cluster_outputs_t;
 endpackage
 
-`ifdef OSEDA_SNITCH_CLUSTER_PARENT_ONLY
+`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_PARENT_ONLY
 (* blackbox *)
 `endif
 module snitch_cluster_synth
@@ -62,7 +62,7 @@ module snitch_cluster_synth
   output snitch_cluster_outputs_t  outputs_o
 );
 
-`ifndef OSEDA_SNITCH_CLUSTER_PARENT_ONLY
+`ifndef PULP_BENCHMARK_SNITCH_CLUSTER_PARENT_ONLY
   snitch_cluster_wrapper i_cluster (
     .clk_i,
     .rst_ni,
@@ -109,7 +109,7 @@ module snitch_cluster_synth
 
 endmodule
 
-`ifndef OSEDA_SNITCH_CLUSTER_PARENT_ONLY
+`ifndef PULP_BENCHMARK_SNITCH_CLUSTER_PARENT_ONLY
 module snitch_cluster_default_synth
   import pulp_benchmark_snitch_cluster_pkg::*;
   import snitch_cluster_wrapper_pkg::*;

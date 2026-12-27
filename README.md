@@ -76,26 +76,51 @@ Prepared RTL, headers, variant-specific file lists, constraints, and flow script
   variants/<variant>/
     *.sv                        benchmark top/wrapper sources
     <technology>/default.sdc    technology-specific constraints (ASAP7 only)
-    <technology>/yosys.tcl      technology-specific Yosys synthesis flow
+    yosys.tcl, syn.tcl          optional synthesis flow overrides
+    yosys-aig.tcl, syn-aig.tcl  optional AIG flow overrides
+    blackboxes.tcl              blackbox module names
+    syn-slang.args              Slang options shared by Syn flows (optional)
     yosys-slang.args            Slang options shared by Yosys flows (optional)
-    filelist.f                  file paths
+    filelist.f                  RTL file list
     data/                       variant-specific simulation support and test data
     verilator/<testbench>/      simulation file list and test settings
 targets.mk                      target list
 testbenches.mk                  testbench tops for exported simulation tests
 tools/install-verilator.sh      optional installer for the design’s pinned simulator
+tools/install-openroad.sh       builds OpenROAD with the Syn patches
+tools/install-spike.sh          installs the pinned Spike
+tools/build-yosys-plugins.sh    builds the Yosys plugins
+tools/yosys-plugins/            Yosys plugin sources
+tools/patches/openroad/         OpenROAD Syn patches
+tools/abc_db/                   bundled ABC Lazy Man's Synthesis library
 Makefile                        flow entry point
 common/
   backup.sh                     timestamped output backups
   elaborate.sh                  Yosys elaboration launcher
   elaborate.tcl                 Yosys elaboration flow
-  yosys.sh                      Yosys synthesis launcher
-  yosys.tcl                     Yosys synthesis flow helpers
+  yosys.sh, syn.sh              synthesis flow launchers
+  yosys.tcl, syn.tcl            default synthesis flows
+  yosys-aig.sh, syn-aig.sh      AIG flow launchers
+  yosys-aig.tcl, syn-aig.tcl    default AIG flows
+  aig-opt.sh                    combinational AIG optimization
+  aig-map.sh                    AIG mapping launcher
+  aig-map.tcl                   AIG mapping flow
+  aig-map/                      Python helpers for AIG mapping
+  repair-netlist.sh             OpenROAD netlist repair launcher
+  repair-netlist.tcl            OpenROAD netlist repair flow
+  repair-netlist/               Python helper for OpenROAD netlist repair
+  yosys-launcher.sh             shared Yosys command and version detection
+  yosys-routines.tcl            shared Yosys procedures
+  syn-routines.tcl              shared Syn procedures
+  stubs/latches.v               generic latch boundaries for Syn AIG export
   verilator.sh                  Verilator build and simulation launcher
 technologies/<technology>/
+  setup.sh                      technology setup
   technology/                   user-provided technology collateral
   yosys/setup.tcl               technology-specific Yosys setup
-LICENSE                         license and third-party notice
+  syn/setup.tcl                 technology-specific Syn setup
+  openroad/setup.tcl            technology-specific OpenROAD setup
+LICENSE                         license and third-party notices
 ```
 
 
@@ -140,6 +165,12 @@ By default the flow executes `yosys`. Set `YOSYS_COMMAND` to select a specific i
 make <flow> YOSYS_COMMAND="/path/to/yosys"
 ```
 
+Build the pinned OpenROAD command-line executable with the bundled Syn patches using Git and Bazelisk. The installer builds in `tools/build/openroad/` and prints the executable path, which defaults to `tools/install/openroad/bin/openroad`.
+
+```sh
+OPENROAD_COMMAND=$(bash tools/install-openroad.sh) && export OPENROAD_COMMAND
+```
+
 
 ## Elaboration check
 
@@ -163,7 +194,7 @@ make list
 
 By default, the flow converts the compiled design into Yosys IR, checks its hierarchy, and prints statistics. With `AST=1`, it stops after Slang fully compiles the AST, before conversion to Yosys IR. This avoids full Yosys elaboration, but large variants can still require substantial RAM. With `AST=1 INTRA_THREADS=8`, measured peak RAM was approximately 32 GiB for `mempool.terapool` and 57 GiB for `snitch_cluster.occamy`.
 
-`INTRA_THREADS` sets the number of Slang workers within each process, while GNU Make's `-j` controls how many variants run concurrently.
+`INTRA_THREADS` sets the number of Slang workers within each process, while GNU Make's `-j` controls how many variants run concurrently. With `AST=0`, set `YOSYS_FULLY_FLATTEN=1` to flatten the elaborated design before reporting statistics.
 
 Internally, `common/elaborate.sh` changes to each variant directory and invokes `common/elaborate.tcl` with the local `filelist.f`. An optional `yosys-slang.args` supplies additional Slang arguments used by both elaboration and synthesis.
 
@@ -172,31 +203,39 @@ Elaboration logs are written to `<design>/variants/<variant>/logs/elaborate.log`
 
 ## Synthesis
 
-Synthesis requires technology-specific Liberty files. For `asap7`, place the ASAP7 RVT TT NLDM libraries under `technologies/asap7/technology/LIB/NLDM/`. If an ASAP7 checkout is already available, link it into place:
+### Technology setup
+
+To automate the steps below, run `bash technologies/<technology>/setup.sh` from the package root. The script exits with an error if `technologies/<technology>/technology` already exists.
+
+For ASAP7, Yosys, Syn, and AIG mapping use the RVT TT NLDM Liberty files in `technologies/asap7/technology/LIB/NLDM/`. Syn also needs the technology LEF in `techlef_misc/` and the RVT cell LEF in `LEF/`. Netlist repair additionally requires the LVT and SLVT TT NLDM Liberty files and matching cell LEFs.
+
+If you already have an ASAP7 checkout with the required Liberty files extracted, link it into place:
 
 ```sh
 ln -s /path/to/asap7 technologies/asap7/technology
 ```
 
-Alternatively, download the library repository and extract the required files. This requires `7z`:
+To prepare a fresh checkout for all four flows, run the following commands from the package root with Git and `7z` installed.
 
 ```sh
 technology=technologies/asap7/technology
-git clone --depth 1 --filter=blob:none --no-checkout \
-  https://github.com/The-OpenROAD-Project/asap7sc7p5t_28.git "$technology"
-git -C "$technology" sparse-checkout init --cone
-git -C "$technology" sparse-checkout set LIB/NLDM
-git -C "$technology" checkout
-for archive in "$technology"/LIB/NLDM/asap7sc7p5t_*_RVT_TT_nldm_*.lib.7z; do
-  7z e -y -o"$technology/LIB/NLDM" "$archive"
+revision=c16552dd5663bc29c8926ac808889f26f8adaa45
+git init "$technology"
+git -C "$technology" remote add origin https://github.com/The-OpenROAD-Project/asap7sc7p5t_28.git
+git -C "$technology" fetch --depth 1 --filter=blob:none origin "$revision"
+git -C "$technology" sparse-checkout set --cone LIB/NLDM LEF techlef_misc
+git -C "$technology" checkout --detach FETCH_HEAD
+for vt in RVT LVT SLVT; do
+  for archive in "$technology"/LIB/NLDM/asap7sc7p5t_*_"${vt}"_TT_nldm_*.lib.7z; do
+    7z e -y -o"$technology/LIB/NLDM" "$archive"
+  done
 done
 ```
-
 
 <details>
 <summary>Set up other technologies</summary>
 
-Currently, `gf180mcu_7t`, `gf180mcu_9t`, and `c4m-ihpsg13g2` flows are also included. As with ASAP7, clone or link the library checkout at `technologies/<technology>/technology/`.
+For `gf180mcu_7t`, `gf180mcu_9t`, and `c4m-ihpsg13g2`, you can link an existing checkout or fetch the pinned revision.
 
 <details>
 <summary>Instructions for gf180mcu_7t</summary>
@@ -207,15 +246,18 @@ Link an existing native 7-track library checkout:
 ln -s /path/to/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0 technologies/gf180mcu_7t/technology
 ```
 
-Or clone the library repository:
+Or fetch the pinned library revision with Git.
 
 ```sh
-git clone --depth 1 \
-  https://github.com/google/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0.git \
-  technologies/gf180mcu_7t/technology
+technology=technologies/gf180mcu_7t/technology
+revision=43beb45e4d323a76239de436db2df6732e9a689b
+git init "$technology"
+git -C "$technology" remote add origin https://github.com/google/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0.git
+git -C "$technology" fetch --depth 1 origin "$revision"
+git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
-Setup combines the header `liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 °C, 5 V). The assembled Liberty file is written to the target’s `reports/yosys/` directory. Select this flow with `TECH=gf180mcu_7t`.
+Setup combines the header `liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 °C, 5 V). The assembled Liberty file is written to the target’s `results/yosys/` directory. Select this flow with `TECH=gf180mcu_7t`.
 
 </details>
 
@@ -228,15 +270,18 @@ Link an existing native 9-track library checkout:
 ln -s /path/to/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu9t5v0 technologies/gf180mcu_9t/technology
 ```
 
-Or clone the library repository:
+Or fetch the pinned library revision with Git.
 
 ```sh
-git clone --depth 1 \
-  https://github.com/google/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu9t5v0.git \
-  technologies/gf180mcu_9t/technology
+technology=technologies/gf180mcu_9t/technology
+revision=3781fd2951da6e3dc4600e52d997398a9463caeb
+git init "$technology"
+git -C "$technology" remote add origin https://github.com/google/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu9t5v0.git
+git -C "$technology" fetch --depth 1 origin "$revision"
+git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
-Setup combines the header `liberty/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 °C, 5 V). The assembled Liberty file is written to the target’s `reports/yosys/` directory. Select this flow with `TECH=gf180mcu_9t`.
+Setup combines the header `liberty/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 °C, 5 V). The assembled Liberty file is written to the target’s `results/yosys/` directory. Select this flow with `TECH=gf180mcu_9t`.
 
 </details>
 
@@ -249,22 +294,27 @@ Link an existing packaged C4M/IHP library checkout:
 ln -s /path/to/coriolis-pdk-ihpsg13g2-c4m technologies/c4m-ihpsg13g2/technology
 ```
 
-Or clone the library repository:
+Or fetch the pinned library revision with Git.
 
 ```sh
-git clone --depth 1 \
-  https://github.com/lip6/coriolis-pdk-ihpsg13g2-c4m.git \
-  technologies/c4m-ihpsg13g2/technology
+technology=technologies/c4m-ihpsg13g2/technology
+revision=d5d6f48e2a577cb8f44ae197cb659742bf77a565
+git init "$technology"
+git -C "$technology" remote add origin https://github.com/lip6/coriolis-pdk-ihpsg13g2-c4m.git
+git -C "$technology" fetch --depth 1 origin "$revision"
+git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
 Setup uses `libs.ref/StdCellLib/liberty/StdCellLib_nom.lib` (nominal core cells). This flow uses the C4M library rather than upstream IHP's `sg13g2_stdcell` library.
 
 </details>
 
-These technologies do not include SDC files. The Yosys synthesis flow performs cell mapping without reading timing constraints.
+These technologies do not include SDC files. The synthesis flows perform cell mapping without reading timing constraints.
 
 </details>
 
+
+### Yosys flow
 
 After installing the technology files and confirming that the design elaborates successfully, run Yosys synthesis with:
 
@@ -272,19 +322,87 @@ After installing the technology files and confirming that the design elaborates 
 make yosys DESIGN=ibex.minimal TECH=asap7
 ```
 
-If `TECH` is omitted, the flow runs every technology available for the selected design. If `DESIGN` is also omitted, it runs every listed design and technology. So, `make yosys` would run over all variants and all technologies. With `CHECK=0` (the default), the highest measured peak RAM was approximately 104 GiB for `mempool.terapool`, followed by the second-highest at approximately 36 GiB for `redmule.default`.
+If `TECH` is omitted, Yosys runs every technology with a shared `technologies/<technology>/yosys/setup.tcl`. If `DESIGN` is also omitted, it runs every exported variant with those technologies. So, `make yosys` would run over all available variants and technologies. With `CHECK=0` (the default), the highest measured peak RAM was approximately 104 GiB for `mempool.terapool`, followed by the second-highest at approximately 36 GiB for `redmule.default`.
 
-For each target, `common/yosys.sh` enters the variant directory and invokes its technology-specific `yosys.tcl`, which uses the shared helpers in `common/yosys.tcl` and any optional `yosys-slang.args`.
+For each target, `common/yosys.sh` enters the variant directory and runs the variant's `yosys.tcl` when present, otherwise `common/yosys.tcl`. The flow uses common routines in `common/yosys-routines.tcl` as well as the variant's `blackboxes.tcl` and any optional `yosys-slang.args`.
 
-The provided synthesis script is minimalistic. It uses `proc -noopt`, then `opt_clean` and `memory_collect` to prepare cells for hierarchy cost estimation, preserves blackbox boundaries, and partially flattens the design using `keep_hierarchy -min_cost 5000` followed by `flatten`. The shared flow then runs `opt -noff -hier`, `check`, `memory_map`, `techmap`, and a follow-up `opt -noff` for every design and synthesis stage. Then, it runs a separate `opt_dff` pass followed by `opt_clean`. Each technology defines `map_latches` in its `yosys/setup.tcl` to map latches before flip-flop and combinational cell mapping. Flip-flop legalization is handled internally by `dfflibmap`.
+The provided synthesis script is minimalistic. It uses `proc -noopt`, then `opt_clean` and `memory_collect` to prepare cells for hierarchy cost estimation, preserves blackbox boundaries, and partially flattens the design using `keep_hierarchy -min_cost 5000` followed by `flatten`. The shared custom flow runs `opt -noff -hier`, `check`, `memory_map`, `wreduce`, and `peepopt`. It then applies the selected Booth and MACC passes before `techmap`, followed by `opt -noff`, `opt_dff`, and `opt_clean`. Each technology defines `map_latches` in its `yosys/setup.tcl` to map latches before flip-flop and combinational cell mapping. Flip-flop legalization is handled internally by `dfflibmap`.
 
-For CVA6, `make yosys DESIGN=cva6.default TECH=asap7 PRUNE_RVFI=1` removes the `rvfi_probes_o` output before synthesis optimization so Yosys can prune RVFI-only logic. The default, `PRUNE_RVFI=0`, retains the output.
+Set `YOSYS_SYNTH=synth` to use the built-in flow of Yosys. Pass additional options in the same string, for example `YOSYS_SYNTH="synth -noshare"`. The flow adds `-noabc` and the top module. By default, `YOSYS_SYNTH` is empty and the custom flow runs. Set `YOSYS_FULLY_FLATTEN=1` on `make yosys` to flatten synthesizable hierarchy (within each synthesis stage for mempool and snitch_cluster variants).
+
+Word-level multiply-accumulate fusion is used by default. Set `FUSEMACC=0` to disable fusion. When using built-in `synth`, this passes `-noalumacc` to built-in `synth`. `YOSYS_BOOTH=1 FUSEMACC=0` runs Yosys's native `booth` pass. With `YOSYS_BOOTH=1 FUSEMACC=1`, the custom flow runs `alumacc-booth` for fused multiply-accumulate cells, then native `booth` for any remaining multipliers. Build the plugin first with `tools/build-yosys-plugins.sh`. The plugin follows the native pass's minimum widths of 4 bits per operand and 8 bits for the result. `YOSYS_BOOTH` defaults to `0`.
 
 The largest variants use hierarchical synthesis to avoid elaborating and mapping the entire design at once. `mempool.mempool` and `mempool.terapool` synthesize one shared tile implementation, the group interconnect, and the top-level system as separate stages. `snitch_cluster.occamy` similarly synthesizes one implementation shared by all clusters before synthesizing its parent. Each synthesized child becomes a boundary while its parent is processed. With `CHECK=1`, the emitted netlists are reloaded together for the final structural check.
 
 The intermediate `check` calls above report RTL and mapped-design diagnostics without terminating synthesis. Enable the optional final netlist readback check with `make yosys CHECK=1` (default: `CHECK=0`). With this enabled, `check_results` clears the in-memory design, reloads the emitted netlists, and performs strict structural validation. Missing modules, port-width resizing, structural errors, and unmapped cells cause the Make target to fail. Note that enabling this check may substantially increase peak RAM usage compared with synthesis alone.
 
-Synthesis outputs are written under `<design>/variants/<variant>/<technology>/`: Verilog (`.v`) and BLIF (`.blif`) netlists in `results/yosys/` (set `BLIF=0` to disable BLIF output), per-stage statistics in `reports/yosys/synthesis.rpt`, and the log in `logs/yosys.log`. With `CHECK=1`, the flow checks hierarchy consistency and writes statistics to `reports/yosys/linked.rpt`. Existing result and report directories and the log are backed up with timestamps before each run.
+Yosys writes mapped Verilog (`.v`) and BLIF (`.blif`) netlists to `<design>/variants/<variant>/<technology>/results/yosys/`. Set `BLIF=0` to disable BLIF output. For hierarchical synthesis, `filelist.f` lists the mapped Verilog files in read order, with child implementations before their parents. Otherwise, it lists only `<top>.v`. For designs with SRAM black boxes, Yosys also writes `*.blackboxes.v` stubs and `blackbox-ports.json` separately. Yosys writes statistics to `<design>/variants/<variant>/<technology>/reports/yosys/synthesis.rpt`. With `CHECK=1`, it also writes `linked.rpt` in the same directory after checking the hierarchy. The log is `<design>/variants/<variant>/<technology>/logs/yosys.log`. Existing result and report directories and the log are backed up with timestamps before each run.
+
+
+### Syn flow
+
+The package also includes a flow for OpenROAD Syn. For ASAP7, use the Liberty files described above and place or link `asap7_tech_1x_201209.lef` under `technologies/asap7/technology/techlef_misc/` and `asap7sc7p5t_28_R_1x_220121a.lef` under `technologies/asap7/technology/LEF/`.
+
+```sh
+make syn DESIGN=serial_link.default TECH=asap7
+```
+
+Set `OPENROAD_COMMAND` to the path to the patched executable, which defaults to `openroad` on `PATH`. Syn writes mapped Verilog netlists to `<design>/variants/<variant>/<technology>/results/syn/`. Syn follows the same hierarchical synthesis and `filelist.f` conventions as Yosys. For designs with SRAM black boxes, `blackbox-ports.tsv` records their ports. The log is `<design>/variants/<variant>/<technology>/logs/syn.log`.
+
+Syn supports four arithmetic options.
+
+- `SYN_ADDER` accepts `han_carlson` (Han–Carlson, Syn's default) or `brent_kung` (Brent–Kung).
+- `SYN_MULTIPLIER` accepts `wallace` (Syn's default Wallace tree), `yosys` (Yosys-style lowering), or `booth` (Booth encoding).
+- `SYN_RCA_THRESHOLD` sets the maximum adder width that uses ripple carry. It defaults to `4`. Set it to `0` to disable the width-based cutoff.
+- `FUSEMACC` enables word-level multiply-accumulate fusion by default (`1`). Set it to `0` to disable fusion.
+
+
+### AIG flows
+
+AIG flows export AIGs before technology mapping, flattening the logic (within each stage for hierarchical targets). Both flows accept the same options as the `yosys` and `syn` flows such as `FUSEMACC` and other arithmetic options, except flattening controls, `CHECK`, and `BLIF`.
+
+Before running `make yosys-aig`, run `tools/build-yosys-plugins.sh` from the generated package. It builds the boundary exporter under `tools/build/yosys/` with `yosys-config` and a C++ compiler. Set `YOSYS_CONFIG` when running the script to use the command from the same installation as `YOSYS_COMMAND`. Yosys runs `setundef -undriven -zero` before writing each AIG.
+
+```sh
+make yosys-aig DESIGN=serial_link.default
+make syn-aig DESIGN=serial_link.default
+```
+
+In the variant's `results/yosys-aig/` or `results/syn-aig/` directory, `modules.txt` lists module names. Non-hierarchical targets list only the top module, whereas hierarchical targets list one module per stage in child-first order. Each `<module>.aig` contains the combinational logic, and `<module>.json` describes how to reconnect ports, state, child instances, and black boxes.
+
+#### Optimize an exported AIG
+
+Export the AIG first, then select its result directory with `AIG_SOURCE`.
+
+```sh
+make aig-opt DESIGN=serial_link.default AIG_SOURCE=yosys-aig
+make aig-opt DESIGN=serial_link.default AIG_SOURCE=syn-aig
+```
+
+The ABC path can be specified by `ABC_COMMAND` (default `yosys-abc`). The target optimizes each AIG in `results/<AIG_SOURCE>/` using `resyn → LMS → if -K 6 → mfs2 → strash → resyn → LMS → resyn2 → LMS → resyn2rs`. Each LMS step runs `if -y -K 6` using the precomputed AIG database `tools/abc_db/lazy_man_synth_library.aig`. Set `AIG_OUTPUT` to name the output subdirectory. It defaults to `AIG_SOURCE`. The target writes the optimized AIGs, unchanged JSON files, and `modules.txt` to `results/aig-opt/<output>/`, the ABC transcript to `logs/aig-opt/<output>.log`, and the formatted report to `reports/aig-opt/<output>/`.
+
+#### Map an exported AIG
+
+Set `AIG_SOURCE` to a path relative to the variant's `results/` directory. The source directory must contain `modules.txt` and the corresponding AIG and JSON files.
+
+```sh
+make aig-map DESIGN=serial_link.default TECH=asap7 AIG_SOURCE=aig-opt/yosys-aig
+make aig-map DESIGN=serial_link.default TECH=asap7 AIG_SOURCE=aig-opt/yosys-aig AIG_MAP_MODE=together
+```
+
+`aig-map` maps each module independently in Yosys. The default, `AIG_MAP_MODE=separate`, restores constant, pass-through, duplicate, and complementary AIG outputs in the wrapper, then runs `opt` and maps sequential cells before importing the AIG of the combinational part. With `AIG_MAP_MODE=together`, the flow imports the AIG before running `opt` and mapping sequential cells. Both modes then run the ABC mapping pass, mapping the AIG logic together with any logic introduced during flop mapping. Mapped netlists are written to `<design>/variants/<variant>/<technology>/results/aig-map/<AIG_SOURCE>/<module>.v`.
+
+The target uses Python 3, `YOSYS_COMMAND`, `ABC_COMMAND`, and the selected technology's Yosys Liberty setup. Alongside the netlists, `aig-map` writes `filelist.f` following the Yosys read order, black-box stubs in `blackboxes.v`, and the original macro types and port definitions in `blackboxes.json`. The log is `<design>/variants/<variant>/<technology>/logs/aig-map/<AIG_SOURCE>.log`.
+
+#### Repair and evaluate a mapped netlist
+
+Run the mapping or synthesis target first. Set `NETLIST_SOURCE` to its output directory relative to `<design>/variants/<variant>/<technology>/results/`. OpenROAD reads the mapped Verilog files listed in that directory's `filelist.f`.
+
+```sh
+make repair-netlist DESIGN=serial_link.default TECH=asap7 NETLIST_SOURCE=aig-map/aig-opt/yosys-aig
+```
+
+OpenROAD loads the technology libraries and the variant's `default.sdc`, removes buffers, then runs electrical repair and setup timing repair before placement. It writes the repaired netlist `<top>.v` and a `filelist.f` listing only that file under `<design>/variants/<variant>/<technology>/results/repair-netlist/<NETLIST_SOURCE>/`. The `before/` and `after/` directories under `<design>/variants/<variant>/<technology>/reports/repair-netlist/<NETLIST_SOURCE>/` each contain `area.rpt`, `wns.rpt`, and `timing.rpt`. The ASAP7 setup requires RVT, LVT, and SLVT TT Liberty files and their matching LEFs. The flow copies `blackboxes.json` when available or generates it from Syn or Yosys blackbox port data. It uses this metadata to generate zero-area, zero-delay macro views.
 
 
 ## Simulation tools
@@ -450,6 +568,13 @@ The package runs eleven dedicated upstream sequences, each with two seeds, again
 OpenTitan’s verification environment is adapted to the PULP register bus using `tlul_adapter_reg`, with register and agent configuration for three chip selects. Compatibility patches work around Verilator’s inherited weighted constraints and high-impedance writes through virtual interfaces, using per-lane output enables for the latter.
 
 
+## Post-synthesis simulation
+
+Work in progress.
+
+For CVA6, setting `PRUNE_RVFI=1` omits the `rvfi_probes_o` output and its probe logic during RTL elaboration. The default, `PRUNE_RVFI=0`, retains the output.
+
+
 ## Limitations
 
 ### Simulation
@@ -469,5 +594,5 @@ OpenTitan’s verification environment is adapted to the PULP register bus using
 
 ### Physical design
 
-- No physical design flow is provided. ASAP7 SDC files are included with each variant, but the elaboration and Yosys synthesis flows do not read them. Synthesis performs cell mapping and structural validation; it does not establish timing closure.
+- No physical design flow is provided. ASAP7 SDC files are included with each variant, but the elaboration and synthesis flows do not read them. Synthesis performs cell mapping and structural validation; it does not establish timing closure.
 - SRAM macros are not provided in this package. Simulation uses behavioral memory implementations, whereas synthesis replaces them with black-box stubs. Specifically, the upstream `tc_sram` implementation is replaced with `tc_sram_blackbox`, and NVDLA's simulation RAM models are replaced with corresponding black boxes. Physical design requires SRAM macros with appropriate mappings and views, such as Liberty for physical synthesis and LEF/GDS for backend use.

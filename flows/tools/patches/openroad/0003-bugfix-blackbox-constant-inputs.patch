@@ -1,0 +1,12 @@
+diff --git a/openroad/syn/src/flow/combinational_mapper.cc b/openroad/syn/src/flow/combinational_mapper.cc
+--- a/openroad/syn/src/flow/combinational_mapper.cc
++++ b/openroad/syn/src/flow/combinational_mapper.cc
+@@ -955,7 +955,7 @@
+   }
+ 
+   subject_.graph.forEachInstance([&](const Instance* inst) {
+-    if (inst->is<Target>() || inst->is<Output>()) {
++    if (inst->is<Target>() || inst->is<Output>() || inst->is<Other>()) {
+       const_cast<Instance*>(inst)->visitMut([&](Net& fanin) {
+         if (fanin.isConst()) {
+           if (fanin == Net::one()) {

@@ -1,0 +1,22 @@
+--- a/hardware/src/ctrl_registers.sv
++++ b/hardware/src/ctrl_registers.sv
+@@ -86,16 +86,15 @@
+     logic [AddrWidth-1:0] start_addr;
+     logic [AddrWidth-1:0] end_addr;
+   } ro_cache_region_t;
+-  ro_cache_region_t [ROCacheNumAddrRules-1:0] ro_cache_regions;
+-  assign ro_cache_regions = '{
++  localparam ro_cache_region_t [ROCacheNumAddrRules-1:0] ROCacheRegions = '{
+     '{start_addr: 32'h0000_000C, end_addr: 32'h0000_0010},
+     '{start_addr: 32'h0000_0008, end_addr: 32'h0000_000C},
+     '{start_addr: 32'hA000_0000, end_addr: 32'hA000_1000},
+     '{start_addr: 32'h8000_0000, end_addr: 32'h8000_1000}
+   };
+   for (genvar i = 0; i < ROCacheNumAddrRules; i++) begin : gen_ro_cache_reg
+-    `FFL(ctrl_hw2reg.ro_cache_start[i].d, ctrl_reg2hw.ro_cache_start[i].q, ctrl_reg2hw.ro_cache_start[i].qe, ro_cache_regions[i].start_addr, clk_i, rst_ni)
+-    `FFL(ctrl_hw2reg.ro_cache_end[i].d, ctrl_reg2hw.ro_cache_end[i].q, ctrl_reg2hw.ro_cache_end[i].qe, ro_cache_regions[i].end_addr, clk_i, rst_ni)
++    `FFL(ctrl_hw2reg.ro_cache_start[i].d, ctrl_reg2hw.ro_cache_start[i].q, ctrl_reg2hw.ro_cache_start[i].qe, ROCacheRegions[i].start_addr, clk_i, rst_ni)
++    `FFL(ctrl_hw2reg.ro_cache_end[i].d, ctrl_reg2hw.ro_cache_end[i].q, ctrl_reg2hw.ro_cache_end[i].qe, ROCacheRegions[i].end_addr, clk_i, rst_ni)
+   end
+ 
+   /************************

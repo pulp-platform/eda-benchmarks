@@ -1,0 +1,27 @@
+--- a/hw/snitch/src/snitch_regfile_latch.sv
++++ b/hw/snitch/src/snitch_regfile_latch.sv
+@@ -72,6 +72,16 @@
+     );
+   end
+ 
++`ifdef PULP_BENCHMARK_SYN
++  if (ZeroRegZero) begin : gen_zero_word
++    assign mem[0] = '0;
++  end
++  for (genvar word = ZeroRegZero; word < NumWords; word++) begin : gen_word_latches
++    bench_latch_high #(.WIDTH(DataWidth)) i_latch (
++      .clk_i(mem_clocks[word]), .d_i(wdata_q[NrWritePorts-1]), .q_o(mem[word])
++    );
++  end
++`else
+   always_latch begin
+     if (ZeroRegZero) mem[0] <= '0;
+ 
+@@ -84,6 +94,7 @@
+       end
+     end
+   end
++`endif
+ 
+   for (genvar i = 0; i < NrReadPorts; i++) assign
+ `ifdef VERILATOR

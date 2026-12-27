@@ -1,0 +1,19 @@
+--- a/hw/ip/spatz/src/vregfile.sv
++++ b/hw/ip/spatz/src/vregfile.sv
+@@ -95,10 +95,16 @@
+   /* verilator lint_off NOLATCH */
+   for (genvar vreg = 0; vreg < NrWords; vreg++) begin: gen_write_mem
+     for (genvar b = 0; b < WordWidth/8; b++) begin: gen_word
++`ifdef PULP_BENCHMARK_SYN
++      bench_latch_high #(.WIDTH(8)) i_byte_latch (
++        .clk_i(col_clk[vreg][b]), .d_i(wdata_q[b*8 +: 8]), .q_o(mem[vreg][b])
++      );
++`else
+       always_latch begin
+         if (col_clk[vreg][b])
+           mem[vreg][b] <= wdata_q[b*8 +: 8];
+       end
++`endif
+     end: gen_word
+   end: gen_write_mem
+   /* verilator lint_on NOLATCH */

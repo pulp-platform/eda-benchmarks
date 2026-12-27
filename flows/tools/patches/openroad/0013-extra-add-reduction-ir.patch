@@ -1,0 +1,479 @@
+diff --git a/openroad/syn/src/flow/bitblast.cc b/openroad/syn/src/flow/bitblast.cc
+index 75a85fb433..4a3559429c 100644
+--- a/openroad/syn/src/flow/bitblast.cc
++++ b/openroad/syn/src/flow/bitblast.cc
+@@ -353,6 +353,7 @@ struct BitblastedOperation
+   }
+ 
+   using Row = std::vector<Literal>;
++  using Columns = std::vector<Row>;
+ 
+   struct CarrySave
+   {
+@@ -408,7 +409,10 @@ struct BitblastedOperation
+     return {std::move(summands[0]), std::move(summands[1]), take_carry_in()};
+   }
+ 
+-  CarrySave MULTIPLY_WALLACE(BundleView a, BundleView b, uint32_t n)
++  CarrySave MULTIPLY_WALLACE(BundleView a,
++                             BundleView b,
++                             uint32_t n,
++                             Columns* shared_columns)
+   {
+     uint32_t a_len = a.width();
+     uint32_t b_len = b.width();
+@@ -466,6 +470,14 @@ struct BitblastedOperation
+       }
+     }
+ 
++    if (shared_columns) {
++      for (size_t i = 0; i < n; ++i) {
++        (*shared_columns)[i].insert((*shared_columns)[i].end(),
++                                    columns[i].begin(), columns[i].end());
++      }
++      return {};
++    }
++
+     // Phase 2: Wallace tree reduction using full adders (3→2).
+     for (;;) {
+       size_t max_height = 0;
+@@ -590,7 +602,10 @@ struct BitblastedOperation
+     return compressRows(std::move(summands), width, std::move(extra_bits));
+   }
+ 
+-  CarrySave MULTIPLY_YOSYS(BundleView a, BundleView b, uint32_t width)
++  CarrySave MULTIPLY_YOSYS(BundleView a,
++                           BundleView b,
++                           uint32_t width,
++                           Columns* shared_columns)
+   {
+     size_t a_width = a.width();
+     size_t b_width = b.width();
+@@ -618,15 +633,26 @@ struct BitblastedOperation
+         addYosysBit(columns, select, row);
+       }
+     }
++    if (shared_columns) {
++      for (size_t i = 0; i < width; ++i) {
++        (*shared_columns)[i].insert((*shared_columns)[i].end(),
++                                    columns[i].begin(), columns[i].end());
++      }
++      return {};
++    }
++
+     return packYosysColumns(columns);
+   }
+ 
+   // Yosys booth.cc's default radix-4 decoder, including the extra
+   // unsigned row and the compact sign extension at each row's high end.
+-  CarrySave multiplyBooth(BundleView a, BundleView b, size_t width)
++  CarrySave multiplyBooth(BundleView a,
++                          BundleView b,
++                          size_t width,
++                          Columns* shared_columns)
+   {
+     if (a.width() == 0 || b.width() == 0) {
+-      return MULTIPLY_YOSYS(a, b, width);
++      return MULTIPLY_YOSYS(a, b, width, shared_columns);
+     }
+     const bool a_nonnegative = import(a[a.width() - 1]).isAlways(false);
+     const bool b_nonnegative = import(b[b.width() - 1]).isAlways(false);
+@@ -634,7 +660,7 @@ struct BitblastedOperation
+     const size_t a_width = a.width() - a_nonnegative;
+     const size_t b_width = b.width() - b_nonnegative;
+     if (a_width < 4 || b_width < 4 || width < 8) {
+-      return MULTIPLY_YOSYS(a, b, width);
++      return MULTIPLY_YOSYS(a, b, width, shared_columns);
+     }
+ 
+     size_t padded = is_signed ? std::max(a.width(), b.width())
+@@ -701,6 +727,16 @@ struct BitblastedOperation
+       std::fill(constant.begin() + correction, constant.end(), one);
+       rows.push_back(std::move(constant));
+     }
++    if (shared_columns) {
++      for (const auto& row : rows) {
++        for (size_t i = 0; i < width; ++i) {
++          if (!row[i].isAlways(false)) {
++            (*shared_columns)[i].push_back(row[i]);
++          }
++        }
++      }
++      return {};
++    }
+     YosysColumns columns(width);
+     for (const auto& row : rows) {
+       for (size_t i = 0; i < width; ++i) {
+@@ -710,7 +746,10 @@ struct BitblastedOperation
+     return packYosysColumns(columns);
+   }
+ 
+-  CarrySave multiply(BundleView a, BundleView b, uint32_t width)
++  CarrySave multiply(BundleView a,
++                     BundleView b,
++                     uint32_t width,
++                     Columns* shared_columns)
+   {
+     if (width == 0) {
+       return {};
+@@ -726,16 +765,66 @@ struct BitblastedOperation
+     b = trim(b);
+     switch (options.multiplier) {
+       case MultiplierArchitecture::Wallace:
+-        return MULTIPLY_WALLACE(a, b, width);
++        return MULTIPLY_WALLACE(a, b, width, shared_columns);
+       case MultiplierArchitecture::Yosys:
+-        return MULTIPLY_YOSYS(a, b, width);
++        return MULTIPLY_YOSYS(a, b, width, shared_columns);
+       case MultiplierArchitecture::Booth:
+-        return multiplyBooth(a, b, width);
++        return multiplyBooth(a, b, width, shared_columns);
+     }
+     assert(false);
+     return {};
+   }
+ 
++  CarrySave lowerReduction(const AddReduction& reduction)
++  {
++    const uint32_t width = reduction.width();
++    Columns columns(width);
++    for (uint32_t offset = 0; offset < reduction.a().width(); offset += width) {
++      multiply(BundleView(reduction.a()).slice(offset, width),
++               BundleView(reduction.b()).slice(offset, width),
++               width,
++               &columns);
++    }
++    const auto& addends = reduction.addends();
++    for (uint32_t offset = 0; offset < addends.width(); offset += width) {
++      for (uint32_t i = 0; i < width; ++i) {
++        const auto bit = import(addends[offset + i]);
++        if (!bit.isAlways(false)) {
++          columns[i].push_back(bit);
++        }
++      }
++    }
++    for (Net cin : BundleView(reduction.carryIns())) {
++      const auto bit = import(cin);
++      if (!bit.isAlways(false)) {
++        columns.front().push_back(bit);
++      }
++    }
++
++    if (options.multiplier == MultiplierArchitecture::Yosys
++        || options.multiplier == MultiplierArchitecture::Booth) {
++      YosysColumns combined(width);
++      for (size_t i = 0; i < width; ++i) {
++        for (Literal bit : columns[i]) {
++          addYosysBit(combined, bit, i);
++        }
++      }
++      return packYosysColumns(combined);
++    }
++
++    size_t height = 0;
++    for (const auto& column : columns) {
++      height = std::max(height, column.size());
++    }
++    std::vector<Row> rows(height, Row(width, Literal::zero()));
++    for (uint32_t i = 0; i < width; ++i) {
++      for (size_t row = 0; row < columns[i].size(); ++row) {
++        rows[row][i] = columns[i][row];
++      }
++    }
++    return compressRows(std::move(rows), width);
++  }
++
+   std::vector<Literal> BARREL_SHIFT(const Bundle& a,
+                                      const Bundle& b,
+                                      uint32_t n,
+@@ -1004,12 +1093,19 @@ struct BitblastedOperation
+ 
+     } else if (auto* op = inst->try_as<Mul>()) {
+       const uint32_t n = op->outputWidth();
+-      const auto [sum, carry, cin] = multiply(op->a(), op->b(), n);
++      const auto [sum, carry, cin] = multiply(op->a(), op->b(), n, nullptr);
+       const auto result = ADDER(sum, carry, cin);
+       for (uint32_t i = 0; i < n; i++) {
+         produce(i, result[i]);
+       }
+ 
++    } else if (auto* op = inst->try_as<AddReduction>()) {
++      const auto [sum, carry, cin] = lowerReduction(*op);
++      const auto result = ADDER(sum, carry, cin);
++      for (uint32_t i = 0; i < op->width(); ++i) {
++        produce(i, result[i]);
++      }
++
+     } else if (auto* op = inst->try_as<UDiv>()) {
+       const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
+                                  false, false, false);
+@@ -1109,6 +1205,8 @@ void bitblast(Graph& g, bool blast_arith, BitblastOptions options)
+   g.forEachInstance([&](const Instance* inst) {
+     if ((inst->is<Adc>()) || inst->is<Mux>() || inst->is<Eq>()
+         || inst->is<ULt>() || inst->is<SLt>() || inst->is<Xor>()
++        || (inst->is<AddReduction>()
++            && (blast_arith || inst->as<AddReduction>()->a().empty()))
+         || inst->is<Shl>() || inst->is<UShr>() || inst->is<SShr>()
+         || inst->is<XShr>()
+         || (blast_arith
+diff --git a/openroad/syn/src/ir/Dump.cc b/openroad/syn/src/ir/Dump.cc
+index c35c8010e1..603d928ba6 100644
+--- a/openroad/syn/src/ir/Dump.cc
++++ b/openroad/syn/src/ir/Dump.cc
+@@ -202,6 +202,8 @@ const char* cellKeyword(EntryType type)
+       return "xshr";
+     case EntryType::kMul:
+       return "mul";
++    case EntryType::kAddReduction:
++      return "add_reduction";
+     case EntryType::kUDiv:
+       return "udiv";
+     case EntryType::kUMod:
+@@ -382,6 +384,18 @@ static void writeOperands(std::ostream& os,
+       writeValue(os, g, op->b());
+       break;
+     }
++    case EntryType::kAddReduction: {
++      const auto* op = inst->as<AddReduction>();
++      for (const Bundle* operand : {&op->a(), &op->b(), &op->addends()}) {
++        os << " ";
++        writeValue(os, g, *operand);
++      }
++      if (!op->carryIns().empty()) {
++        os << " ";
++        writeValue(os, g, op->carryIns());
++      }
++      break;
++    }
+     case EntryType::kUDiv: {
+       auto* op = static_cast<const UDiv*>(inst);
+       os << " ";
+diff --git a/openroad/syn/src/ir/Instance.cc b/openroad/syn/src/ir/Instance.cc
+index 76e0084063..f79d9ae8ce 100644
+--- a/openroad/syn/src/ir/Instance.cc
++++ b/openroad/syn/src/ir/Instance.cc
+@@ -106,6 +106,8 @@ uint32_t Instance::outputWidth() const
+ 
+     case EntryType::kMul:
+       return static_cast<const Mul*>(this)->a().width();
++    case EntryType::kAddReduction:
++      return static_cast<const AddReduction*>(this)->width();
+     case EntryType::kUDiv:
+       return static_cast<const UDiv*>(this)->a().width();
+     case EntryType::kUMod:
+@@ -268,6 +270,11 @@ void Instance::heapBytes(size_t& name_bytes, size_t& vector_bytes) const
+       vector_bytes = static_cast<const Mul*>(this)->a().heapBytes()
+                      + static_cast<const Mul*>(this)->b().heapBytes();
+       return;
++    case EntryType::kAddReduction: {
++      const auto* op = static_cast<const AddReduction*>(this);
++      vector_bytes = op->a().heapBytes() + op->b().heapBytes() + op->addends().heapBytes() + op->carryIns().heapBytes();
++      return;
++    }
+     case EntryType::kUDiv:
+       vector_bytes = static_cast<const UDiv*>(this)->a().heapBytes()
+                      + static_cast<const UDiv*>(this)->b().heapBytes();
+diff --git a/openroad/syn/src/ir/Instance.h b/openroad/syn/src/ir/Instance.h
+index e627cf7840..0069b57d82 100644
+--- a/openroad/syn/src/ir/Instance.h
++++ b/openroad/syn/src/ir/Instance.h
+@@ -1085,6 +1085,53 @@ class Mul : public Instance
+   Bundle b_;
+ };
+ 
++// Product operands and ordinary addends are packed in result-width lanes.
++// Each carry-in bit contributes at weight one.
++class AddReduction : public Instance
++{
++ public:
++  AddReduction() { setEntryType(EntryType::kAddReduction); }
++  AddReduction(uint32_t width, Bundle a, Bundle b, Bundle addends, Bundle carry_ins)
++      : width_(width),
++        a_(std::move(a)),
++        b_(std::move(b)),
++        addends_(std::move(addends)),
++        carry_ins_(std::move(carry_ins))
++  {
++    setEntryType(EntryType::kAddReduction);
++  }
++  const Bundle& a() const { return a_; }
++  const Bundle& b() const { return b_; }
++  uint32_t width() const { return width_; }
++  const Bundle& addends() const { return addends_; }
++  const Bundle& carryIns() const { return carry_ins_; }
++  template <typename F>
++  void visit(F&& fn) const
++  {
++    a_.visit(fn);
++    b_.visit(fn);
++    addends_.visit(fn);
++    carry_ins_.visit(fn);
++  }
++  template <typename F>
++  void visitMut(F&& fn)
++  {
++    a_.visitMut(fn);
++    b_.visitMut(fn);
++    addends_.visitMut(fn);
++    carry_ins_.visitMut(fn);
++  }
++
++  SYN_HEAP_INSTANCE_FIELDS
++
++ private:
++  uint32_t width_ = 0;
++  Bundle a_;
++  Bundle b_;
++  Bundle addends_;
++  Bundle carry_ins_;
++};
++
+ class UDiv : public Instance
+ {
+  public:
+@@ -1647,6 +1694,7 @@ class Other : public Instance
+   M(SShr)                     \
+   M(XShr)                     \
+   M(Mul)                      \
++  M(AddReduction)                     \
+   M(UDiv)                     \
+   M(UMod)                     \
+   M(SDivTrunc)                \
+diff --git a/openroad/syn/src/ir/NetTableEntry.h b/openroad/syn/src/ir/NetTableEntry.h
+index a0705c0129..a71f2086d0 100644
+--- a/openroad/syn/src/ir/NetTableEntry.h
++++ b/openroad/syn/src/ir/NetTableEntry.h
+@@ -46,6 +46,7 @@ enum class EntryType : uint8_t
+   kXShr,
+ 
+   kMul,
++  kAddReduction,
+   kUDiv,
+   kUMod,
+   kSDivTrunc,
+diff --git a/openroad/syn/src/ir/Parse.cc b/openroad/syn/src/ir/Parse.cc
+index 82a7de9811..96bbaf3f50 100644
+--- a/openroad/syn/src/ir/Parse.cc
++++ b/openroad/syn/src/ir/Parse.cc
+@@ -448,6 +448,18 @@ class Parser
+       Bundle a = parseValue();
+       Bundle b = parseValue();
+       g->add<Mul>(std::move(a), std::move(b));
++    } else if (keyword == "add_reduction") {
++      Bundle a = parseValue();
++      Bundle b = parseValue();
++      Bundle addends = parseValue();
++      if (width == 0 || a.width() != b.width()
++          || a.width() % width != 0 || addends.width() % width != 0) {
++        error("add_reduction requires product operands and addends packed at the result width");
++      }
++      skipBlanks();
++      Bundle carry_ins = atEnd() || peek() == '\n' ? Bundle() : parseValue();
++      g->add<AddReduction>(width, std::move(a), std::move(b),
++                           std::move(addends), std::move(carry_ins));
+     } else if (keyword == "udiv") {
+       Bundle a = parseValue();
+       Bundle b = parseValue();
+diff --git a/openroad/syn/src/ir/TritModel.cc b/openroad/syn/src/ir/TritModel.cc
+index 8cdf3f77d1..1a5f0e2ad4 100644
+--- a/openroad/syn/src/ir/TritModel.cc
++++ b/openroad/syn/src/ir/TritModel.cc
+@@ -641,17 +641,34 @@ void TritModel::encodeInstance(const Instance* inst)
+       s_.addClause({o_d, -cur_d[i]});
+     }
+ 
+-  } else if (inst->is<Mul>()) {
++  } else if (inst->is<Mul>() || inst->is<AddReduction>()) {
+     // Multiplication: schoolbook shift-and-add.
+-    auto* op = inst->as<Mul>();
++    const auto* reduction = inst->try_as<AddReduction>();
++    const auto& a = reduction ? reduction->a() : inst->as<Mul>()->a();
++    const auto& b = reduction ? reduction->b() : inst->as<Mul>()->b();
+     BundleView out = graph_.output(inst);
+     uint32_t n = out.width();
+-    uint32_t a_len = op->a().width();
+-    // Initialize accumulator to zero.
+-    std::vector<int> acc_v(n);
+-    for (uint32_t i = 0; i < n; i++) {
+-      acc_v[i] = s_.newVar();
+-      s_.addClause({-acc_v[i]});
++    std::vector<int> acc_v(n, valVar(Net::zero()));
++    if (reduction) {
++      const auto& addends = reduction->addends();
++      for (uint32_t offset = 0; offset < addends.width(); offset += n) {
++        int carry = valVar(Net::zero());
++        for (uint32_t i = 0; i < n; ++i) {
++          const int bit = valVar(addends[offset + i]);
++          const int propagate = s_.encodeXor(acc_v[i], bit);
++          const int generate = s_.encodeAnd(acc_v[i], bit);
++          acc_v[i] = s_.encodeXor(propagate, carry);
++          carry = s_.encodeOr(generate, s_.encodeAnd(propagate, carry));
++        }
++      }
++      for (Net cin : BundleView(reduction->carryIns())) {
++        int carry = valVar(cin);
++        for (int& bit : acc_v) {
++          const int sum = s_.encodeXor(bit, carry);
++          carry = s_.encodeAnd(bit, carry);
++          bit = sum;
++        }
++      }
+     }
+ 
+     int def = s_.newVar();
+@@ -662,27 +679,36 @@ void TritModel::encodeInstance(const Instance* inst)
+       s_.addClause({def, -defVar(out[i])});
+     }
+ 
+-    // For each bit of b, if b[k]=1, add a<<k to accumulator.
+-    for (uint32_t k = 0; k < op->b().width() && k < n; k++) {
+-      int b_v = valVar(op->b()[k]);
+-      int carry_v = s_.newVar();
+-      s_.addClause({-carry_v});
+-      for (uint32_t i = k; i < n; i++) {
+-        int pp_v;
+-        if (i - k < a_len) {
+-          pp_v = s_.encodeAnd(valVar(op->a()[i - k]), b_v);
+-        } else {
+-          pp_v = s_.newVar();
+-          s_.addClause({-pp_v});
++    const auto add_product = [&](BundleView lhs, BundleView rhs) {
++      // For each bit of b, if b[k]=1, add a<<k to accumulator.
++      for (uint32_t k = 0; k < rhs.width() && k < n; k++) {
++        int b_v = valVar(rhs[k]);
++        int carry_v = s_.newVar();
++        s_.addClause({-carry_v});
++        for (uint32_t i = k; i < n; i++) {
++          int pp_v;
++          if (i - k < lhs.width()) {
++            pp_v = s_.encodeAnd(valVar(lhs[i - k]), b_v);
++          } else {
++            pp_v = s_.newVar();
++            s_.addClause({-pp_v});
++          }
++          int sum_xor = s_.encodeXor(acc_v[i], pp_v);
++          int new_sum = s_.encodeXor(sum_xor, carry_v);
++          int new_carry = s_.encodeOr(s_.encodeAnd(acc_v[i], pp_v),
++                                      s_.encodeOr(s_.encodeAnd(acc_v[i], carry_v),
++                                                  s_.encodeAnd(pp_v, carry_v)));
++          acc_v[i] = new_sum;
++          carry_v = new_carry;
+         }
+-        int sum_xor = s_.encodeXor(acc_v[i], pp_v);
+-        int new_sum = s_.encodeXor(sum_xor, carry_v);
+-        int new_carry = s_.encodeOr(s_.encodeAnd(acc_v[i], pp_v),
+-                                    s_.encodeOr(s_.encodeAnd(acc_v[i], carry_v),
+-                                                s_.encodeAnd(pp_v, carry_v)));
+-        acc_v[i] = new_sum;
+-        carry_v = new_carry;
+       }
++    };
++    if (reduction) {
++      for (uint32_t offset = 0; offset < a.width(); offset += n) {
++        add_product(BundleView(a).slice(offset, n), BundleView(b).slice(offset, n));
++      }
++    } else {
++      add_product(a, b);
+     }
+     for (uint32_t i = 0; i < n; i++) {
+       int o_v = valVar(out[i]);

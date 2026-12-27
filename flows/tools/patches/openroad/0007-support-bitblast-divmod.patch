@@ -1,0 +1,155 @@
+diff --git a/openroad/syn/src/flow/bitblast.cc b/openroad/syn/src/flow/bitblast.cc
+index 686accb18f..ec777bef82 100644
+--- a/openroad/syn/src/flow/bitblast.cc
++++ b/openroad/syn/src/flow/bitblast.cc
+@@ -400,6 +400,92 @@ struct BitblastedOperation
+     return cur;
+   }
+ 
++  std::vector<Literal> DIVMOD(const Bundle& a,
++                              const Bundle& b,
++                              uint32_t output_width,
++                              bool signed_op,
++                              bool floor_op,
++                              bool remainder_op)
++  {
++    const uint32_t n = std::max({a.width(), b.width(), output_width});
++    assert(n > 0 && a.width() > 0 && b.width() > 0);
++    std::vector<Literal> aa(n, Literal::zero());
++    std::vector<Literal> bb(n, Literal::zero());
++    for (uint32_t i = 0; i < n; ++i) {
++      aa[i] = i < a.width() ? import(a[i])
++                           : (signed_op ? import(a[a.width() - 1])
++                                        : Literal::zero());
++      bb[i] = i < b.width() ? import(b[i])
++                           : (signed_op ? import(b[b.width() - 1])
++                                        : Literal::zero());
++    }
++    const Literal a_sign = signed_op ? aa.back() : Literal::zero();
++    const Literal b_sign = signed_op ? bb.back() : Literal::zero();
++    const auto negate = [&](const std::vector<Literal>& value) {
++      std::vector<Literal> inverted(n);
++      for (uint32_t i = 0; i < n; ++i) {
++        inverted[i] = !Literal(value[i]);
++      }
++      auto result = ADDER(inverted,
++                          std::vector<Literal>(n, Literal::zero()),
++                          Literal::one());
++      result.resize(n);
++      return result;
++    };
++    const auto a_neg = negate(aa);
++    const auto b_neg = negate(bb);
++    std::vector<Literal> divisor(n), rem(n), quotient(n);
++    for (uint32_t i = 0; i < n; ++i) {
++      rem[i] = MUX(a_sign, a_neg[i], aa[i]);
++      divisor[i] = MUX(b_sign, b_neg[i], bb[i]);
++    }
++    for (uint32_t stage = 0; stage < n; ++stage) {
++      const uint32_t shift = n - stage - 1;
++      const uint32_t compare_width = n + shift;
++      std::vector<Literal> compare_a(compare_width, Literal::zero());
++      std::vector<Literal> compare_not_b(compare_width, Literal::one());
++      for (uint32_t i = 0; i < n; ++i) {
++        compare_a[i] = rem[i];
++        compare_not_b[i + shift] = !divisor[i];
++      }
++      const auto comparison = ADDER(compare_a, compare_not_b, Literal::one());
++      const Literal take = comparison.back();
++      quotient[shift] = take;
++      std::vector<Literal> subtract_not_b(n, Literal::one());
++      for (uint32_t i = shift; i < n; ++i) {
++        subtract_not_b[i] = !divisor[i - shift];
++      }
++      const auto difference = ADDER(rem, subtract_not_b, Literal::one());
++      for (uint32_t i = 0; i < n; ++i) {
++        rem[i] = MUX(take, difference[i], rem[i]);
++      }
++    }
++    const Literal different_signs = XOR(a_sign, b_sign);
++    const auto quotient_neg = negate(quotient);
++    const auto rem_neg = negate(rem);
++    std::vector<Literal> signed_q(n), signed_r(n);
++    Literal rem_nonzero = Literal::zero();
++    for (uint32_t i = 0; i < n; ++i) {
++      signed_q[i] = MUX(different_signs, quotient_neg[i], quotient[i]);
++      signed_r[i] = MUX(a_sign, rem_neg[i], rem[i]);
++      rem_nonzero = OR(rem_nonzero, rem[i]);
++    }
++    if (floor_op) {
++      const Literal adjust = AND(different_signs, rem_nonzero);
++      auto lower_q = ADDER(signed_q,
++                           std::vector<Literal>(n, Literal::one()),
++                           Literal::zero());
++      const auto raised_r = ADDER(signed_r, bb, Literal::zero());
++      for (uint32_t i = 0; i < n; ++i) {
++        signed_q[i] = MUX(adjust, lower_q[i], signed_q[i]);
++        signed_r[i] = MUX(adjust, raised_r[i], signed_r[i]);
++      }
++    }
++    auto result = remainder_op ? signed_r : signed_q;
++    result.resize(output_width);
++    return result;
++  }
++
+   Literal import(Net net)
+   {
+     Literal lit = Literal::pos(net);
+@@ -643,6 +729,48 @@ struct BitblastedOperation
+         produce(i, result[i]);
+       }
+ 
++    } else if (auto* op = inst->try_as<UDiv>()) {
++      const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
++                                 false, false, false);
++      for (uint32_t i = 0; i < result.size(); ++i) {
++        produce(i, result[i]);
++      }
++
++    } else if (auto* op = inst->try_as<UMod>()) {
++      const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
++                                 false, false, true);
++      for (uint32_t i = 0; i < result.size(); ++i) {
++        produce(i, result[i]);
++      }
++
++    } else if (auto* op = inst->try_as<SDivTrunc>()) {
++      const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
++                                 true, false, false);
++      for (uint32_t i = 0; i < result.size(); ++i) {
++        produce(i, result[i]);
++      }
++
++    } else if (auto* op = inst->try_as<SModTrunc>()) {
++      const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
++                                 true, false, true);
++      for (uint32_t i = 0; i < result.size(); ++i) {
++        produce(i, result[i]);
++      }
++
++    } else if (auto* op = inst->try_as<SDivFloor>()) {
++      const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
++                                 true, true, false);
++      for (uint32_t i = 0; i < result.size(); ++i) {
++        produce(i, result[i]);
++      }
++
++    } else if (auto* op = inst->try_as<SModFloor>()) {
++      const auto result = DIVMOD(op->a(), op->b(), op->outputWidth(),
++                                 true, true, true);
++      for (uint32_t i = 0; i < result.size(); ++i) {
++        produce(i, result[i]);
++      }
++
+     } else if (auto* and_ = inst->try_as<And>()) {
+       for (uint32_t i = 0; i < and_->a().width(); i++) {
+         Literal a = import(and_->a()[i]);
+@@ -703,3 +831,7 @@ void bitblast(Graph& g, bool blast_arith)
+         || inst->is<Shl>() || inst->is<UShr>() || inst->is<SShr>()
+-        || inst->is<XShr>() || (inst->is<Mul>() && blast_arith)
++        || inst->is<XShr>()
++        || (blast_arith
++            && (inst->is<Mul>() || inst->is<UDiv>() || inst->is<UMod>()
++                || inst->is<SDivTrunc>() || inst->is<SModTrunc>()
++                || inst->is<SDivFloor>() || inst->is<SModFloor>()))
+         || inst->is<And>() || inst->is<Or>() || inst->is<Andnot>()) {

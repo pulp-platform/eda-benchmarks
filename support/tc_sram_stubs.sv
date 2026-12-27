@@ -48,7 +48,6 @@ endmodule
 
 // The leaf uses value-parameter widths because yosys-slang blackboxes cannot
 // carry type parameters. The public wrapper retains the exact type interface.
-(* black_box, syn_black_box = 1 *)
 module tc_sram_blackbox #(
   parameter int unsigned NumWords     = 32'd1024,
   parameter int unsigned DataWidth    = 32'd128,

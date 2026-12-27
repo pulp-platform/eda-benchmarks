@@ -1,0 +1,603 @@
+diff --git a/openroad/syn/include/syn/synthesis.h b/openroad/syn/include/syn/synthesis.h
+index 449dce413d..88d12605a8 100644
+--- a/openroad/syn/include/syn/synthesis.h
++++ b/openroad/syn/include/syn/synthesis.h
+@@ -26,7 +26,7 @@ namespace syn {
+ class Graph;
+ class Net;
+ 
+-enum class MultiplierArchitecture { Wallace };
++enum class MultiplierArchitecture { Yosys, Wallace, Booth };
+ enum class AdderArchitecture { BrentKung, HanCarlson };
+ 
+ struct BitblastOptions
+diff --git a/openroad/syn/src/flow/bitblast.cc b/openroad/syn/src/flow/bitblast.cc
+index c5434e52b7..125e19aa60 100644
+--- a/openroad/syn/src/flow/bitblast.cc
++++ b/openroad/syn/src/flow/bitblast.cc
+@@ -1,6 +1,23 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ // Copyright (c) 2026, The OpenROAD Authors
+ 
++// Portions of the multiplier and MACC logic are adapted from Yosys
++// passes/techmap/maccmap.cc and passes/techmap/booth.cc (ISC license).
++// Copyright (C) 2012  Claire Xenia Wolf <claire@yosyshq.com>
++// Copyright (C) 2023  Andy Fox <andy@rushc.com> https://www.linkedin.com/in/awfox/
++//
++// Permission to use, copy, modify, and/or distribute this software for any
++// purpose with or without fee is hereby granted, provided that the above
++// copyright notice and this permission notice appear in all copies.
++//
++// THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
++// WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
++// MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
++// ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
++// WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
++// ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
++// OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
++
+ // Bitblast pass: converts arithmetic operations and muxes
+ // to And/Andnot/Or/Xor/Not gates.
+ 
+@@ -335,6 +352,390 @@ struct BitblastedOperation
+     return result;
+   }
+ 
++  using Row = std::vector<Literal>;
++
++  struct CarrySave
++  {
++    Row sum;
++    Row carry;
++    Literal cin = Literal::zero();
++  };
++
++  CarrySave compressRows(std::vector<Row> summands,
++                         size_t width,
++                         std::vector<Literal> extra_bits = {})
++  {
++    if (summands.empty()) {
++      assert(extra_bits.empty());
++      return {Row(width, Literal::zero()), Row(width, Literal::zero())};
++    }
++    const auto take_carry_in = [&]() {
++      if (extra_bits.empty()) {
++        return Literal::zero();
++      }
++      const Literal bit = extra_bits.back();
++      extra_bits.pop_back();
++      return bit;
++    };
++    while (summands.size() > 2) {
++      std::vector<Row> next;
++      next.reserve(summands.size() - summands.size() / 3);
++      size_t i = 0;
++      for (; i + 2 < summands.size(); i += 3) {
++        const Row& a = summands[i];
++        const Row& b = summands[i + 1];
++        const Row& c = summands[i + 2];
++        Row sum(width), carry(width);
++        carry.front() = take_carry_in();
++        for (size_t j = 0; j < width; ++j) {
++          const Literal xy = XOR(a[j], b[j]);
++          sum[j] = XOR(xy, c[j]);
++          if (j + 1 < width) {
++            carry[j + 1] = OR(AND(a[j], b[j]), AND(xy, c[j]));
++          }
++        }
++        next.push_back(std::move(sum));
++        next.push_back(std::move(carry));
++      }
++      for (; i < summands.size(); ++i) {
++        next.push_back(std::move(summands[i]));
++      }
++      summands = std::move(next);
++    }
++    if (summands.size() == 1) {
++      return {std::move(summands.front()), Row(width, Literal::zero())};
++    }
++    return {std::move(summands[0]), std::move(summands[1]), take_carry_in()};
++  }
++
++  CarrySave MULTIPLY_WALLACE(BundleView a, BundleView b, uint32_t n)
++  {
++    uint32_t a_len = a.width();
++    uint32_t b_len = b.width();
++
++    std::vector<Literal> a_bits(a_len), b_bits(b_len);
++    for (uint32_t i = 0; i < a_len; i++) {
++      a_bits[i] = import(a[i]);
++    }
++    for (uint32_t i = 0; i < b_len; i++) {
++      b_bits[i] = import(b[i]);
++    }
++
++    // Phase 1: Collect partial products into columns.
++    std::vector<std::vector<Literal>> columns(n);
++
++    {
++      // The constant correction associated with each column
++      std::vector<int> corrections(n);
++
++      // Regular products (non-sign rows/columns)
++      for (uint32_t k = 0; k < b_len && k < n; k++) {
++        for (uint32_t j = 0; j < a_len && j + k < n; j++) {
++          Literal product = AND(a_bits[j], b_bits[k]);
++
++          if ((k == b_len - 1 || j == a_len - 1)
++              && (k != b_len - 1 || j != a_len - 1)) {
++            product = !product;
++            corrections[j + k]--;
++          }
++
++          if (product.isAlways(false)) {
++            // can be ignored
++          } else if (product.isAlways(true)) {
++            corrections[j + k]++;
++          } else {
++            columns[j + k].push_back(product);
++          }
++        }
++      }
++
++      // Now transfer constant corrections to columns
++      int pending = 0;
++      for (uint32_t i = 0; i < n; i++) {
++        pending += corrections[i];
++
++        if (pending & 1) {
++          columns[i].push_back(ControlNet::one());
++        }
++
++        if (pending >= 0) {
++          pending /= 2;
++        } else {
++          pending = (pending / 2) - (pending & 1);
++        }
++      }
++    }
++
++    // Phase 2: Wallace tree reduction using full adders (3→2).
++    for (;;) {
++      size_t max_height = 0;
++      for (uint32_t i = 0; i < n; i++) {
++        max_height = std::max(max_height, columns[i].size());
++      }
++      if (max_height <= 2) {
++        break;
++      }
++
++      std::vector<std::vector<Literal>> next(n);
++      for (uint32_t i = 0; i < n; i++) {
++        auto& col = columns[i];
++        while (col.size() >= 3) {
++          Literal x = col.back();
++          col.pop_back();
++          Literal y = col.back();
++          col.pop_back();
++          Literal z = col.back();
++          col.pop_back();
++          Literal xy = XOR(x, y);
++          next[i].push_back(XOR(xy, z));
++          if (i + 1 < n) {
++            next[i + 1].push_back(OR(AND(x, y), AND(xy, z)));
++          }
++        }
++        for (auto& lit : col) {
++          next[i].push_back(lit);
++        }
++      }
++      columns = std::move(next);
++    }
++
++    // The remaining two rows represent the product without carry propagation.
++    std::vector<Literal> row_a(n, Literal::zero());
++    std::vector<Literal> row_b(n, Literal::zero());
++    for (uint32_t i = 0; i < n; i++) {
++      if (!columns[i].empty()) {
++        row_a[i] = columns[i][0];
++      }
++      if (columns[i].size() >= 2) {
++        row_b[i] = columns[i][1];
++      }
++    }
++    return {std::move(row_a), std::move(row_b)};
++  }
++
++  using YosysColumns = std::vector<std::set<Literal>>;
++
++  static void addYosysBit(YosysColumns& columns, Literal bit, size_t column)
++  {
++    if (bit.isAlways(false)) {
++      return;
++    }
++    if (bit.isAlways(true)) {
++      bit = Literal::one();
++    }
++    for (; column < columns.size(); ++column) {
++      auto [entry, inserted] = columns[column].insert(bit);
++      if (inserted) {
++        return;
++      }
++      // Two copies of the same bit carry into the next column.
++      columns[column].erase(entry);
++    }
++  }
++
++  CarrySave packYosysColumns(YosysColumns& columns)
++  {
++    const size_t width = columns.size();
++    std::vector<Row> summands;
++    std::vector<Literal> extra_bits;
++    const auto take_bit = [](std::set<Literal>& column) {
++      const auto first = column.begin();
++      const Literal bit = *first;
++      column.erase(first);
++      return bit;
++    };
++    while (true) {
++      Row row(width, Literal::zero());
++      bool has_bits = false;
++      for (size_t i = 0; i < width; ++i) {
++        if (!columns[i].empty()) {
++          row[i] = take_bit(columns[i]);
++          has_bits = true;
++        }
++      }
++      if (!has_bits) {
++        break;
++      }
++      summands.push_back(std::move(row));
++
++      // Use spare carry-in slots to pack bits from the deepest low columns.
++      while (extra_bits.size() + 1 < summands.size()) {
++        size_t deepest = 0;
++        for (size_t i = 0; i < width; ++i) {
++          if (columns[i].size() >= columns[deepest].size()) {
++            deepest = i;
++          }
++        }
++        const size_t depth = columns[deepest].size();
++        if (depth == 0 || deepest > 4) {
++          break;
++        }
++        size_t slots = 0;
++        for (size_t i = 0; i <= deepest; ++i) {
++          if (columns[i].size() == depth) {
++            slots += size_t{1} << i;
++          }
++        }
++        if (slots > summands.size() - 1 - extra_bits.size()) {
++          break;
++        }
++        for (size_t i = 0; i <= deepest; ++i) {
++          if (columns[i].size() == depth) {
++            const Literal bit = take_bit(columns[i]);
++            extra_bits.insert(extra_bits.end(), size_t{1} << i, bit);
++          }
++        }
++      }
++    }
++    return compressRows(std::move(summands), width, std::move(extra_bits));
++  }
++
++  CarrySave MULTIPLY_YOSYS(BundleView a, BundleView b, uint32_t width)
++  {
++    size_t a_width = a.width();
++    size_t b_width = b.width();
++    if (a_width < b_width) {
++      std::swap(a, b);
++      std::swap(a_width, b_width);
++    }
++
++    YosysColumns columns(width);
++    const auto a_bits = [&](size_t i) {
++      return import(a[std::min(i, a_width - 1)]);
++    };
++    for (size_t row = 0; row < b_width; ++row) {
++      const Literal select = import(b[row]);
++      if (select.isAlways(false)) {
++        continue;
++      }
++      // A negative sign row is the complemented row plus one at its LSB.
++      const bool negative = row + 1 == b_width && b_width < width;
++      for (size_t i = 0; i < width - row; ++i) {
++        Literal bit = a_bits(i);
++        addYosysBit(columns, AND(select, negative ? !bit : bit), i + row);
++      }
++      if (negative) {
++        addYosysBit(columns, select, row);
++      }
++    }
++    return packYosysColumns(columns);
++  }
++
++  // Yosys booth.cc's default radix-4 decoder, including the extra
++  // unsigned row and the compact sign extension at each row's high end.
++  CarrySave multiplyBooth(BundleView a, BundleView b, size_t width)
++  {
++    if (a.width() == 0 || b.width() == 0) {
++      return MULTIPLY_YOSYS(a, b, width);
++    }
++    const bool a_nonnegative = import(a[a.width() - 1]).isAlways(false);
++    const bool b_nonnegative = import(b[b.width() - 1]).isAlways(false);
++    const bool is_signed = !a_nonnegative || !b_nonnegative;
++    const size_t a_width = a.width() - a_nonnegative;
++    const size_t b_width = b.width() - b_nonnegative;
++    if (a_width < 4 || b_width < 4 || width < 8) {
++      return MULTIPLY_YOSYS(a, b, width);
++    }
++
++    size_t padded = is_signed ? std::max(a.width(), b.width())
++                             : std::max(a_width, b_width);
++    padded += padded % 2;
++    const auto extend = [&](BundleView operand, size_t size) {
++      Row bits;
++      bits.reserve(padded);
++      for (size_t i = 0; i < size; ++i) {
++        bits.push_back(import(operand[i]));
++      }
++      bits.resize(padded, is_signed ? bits.back() : Literal::zero());
++      return bits;
++    };
++    const Row x = extend(a, is_signed ? a.width() : a_width);
++    const Row y = extend(b, is_signed ? b.width() : b_width);
++    const Literal zero = Literal::zero();
++    const Literal one = Literal::one();
++    const size_t count = padded / 2 + !is_signed;
++    const Literal x_sign = is_signed ? x.back() : zero;
++    std::vector<Row> rows(count + 1, Row(width, zero));
++    for (size_t row = 0; row < count; ++row) {
++      const size_t shift = 2 * row;
++      if (shift >= width) {
++        break;
++      }
++      const bool final_unsigned = shift == padded;
++      const Literal low = shift == 0 ? zero : y[shift - 1];
++      const Literal mid = final_unsigned ? zero : y[shift];
++      Literal negative = final_unsigned ? zero : y[shift + 1];
++      Literal select_one = XOR(low, mid);
++      const Literal select_two = AND(!select_one, XOR(mid, negative));
++
++      auto& data = rows[row];
++      for (size_t i = 0; i <= padded && shift + i < width; ++i) {
++        const Literal current = i == padded ? x_sign : x[i];
++        const Literal prior = i == 0 ? zero : x[i - 1];
++        data[shift + i] = XOR(OR(AND(current, select_one),
++                                 AND(prior, select_two)),
++                              negative);
++      }
++
++      Literal sign = XOR(negative, AND(x_sign, OR(select_one, select_two)));
++      const size_t end = shift + padded + 1;
++      // Row zero ends in (sign, sign, !sign) in ascending bit order.
++      // Higher rows end in (!sign, 1).
++      if (end < width) {
++        data[end] = row == 0 ? sign : !sign;
++      }
++      if (end + 1 < width) {
++        data[end + 1] = row == 0 ? sign : one;
++      }
++      if (row == 0 && end + 2 < width) {
++        data[end + 2] = !sign;
++      }
++      rows[row + 1][shift] = negative;
++    }
++
++    // The compact sign encoding adds one fixed power of two. It normally
++    // lies above the product, but a wider Syn result can observe it.
++    const size_t correction = padded + 1 + 2 * count;
++    if (correction < width) {
++      Row constant(width, zero);
++      std::fill(constant.begin() + correction, constant.end(), one);
++      rows.push_back(std::move(constant));
++    }
++    YosysColumns columns(width);
++    for (const auto& row : rows) {
++      for (size_t i = 0; i < width; ++i) {
++        addYosysBit(columns, row[i], i);
++      }
++    }
++    return packYosysColumns(columns);
++  }
++
++  CarrySave multiply(BundleView a, BundleView b, uint32_t width)
++  {
++    if (width == 0) {
++      return {};
++    }
++    const auto trim = [width](BundleView operand) {
++      uint32_t size = std::min(operand.width(), width);
++      while (size > 1 && operand[size - 1] == operand[size - 2]) {
++        --size;
++      }
++      return operand.slice(0, size);
++    };
++    a = trim(a);
++    b = trim(b);
++    switch (options.multiplier) {
++      case MultiplierArchitecture::Wallace:
++        return MULTIPLY_WALLACE(a, b, width);
++      case MultiplierArchitecture::Yosys:
++        return MULTIPLY_YOSYS(a, b, width);
++      case MultiplierArchitecture::Booth:
++        return multiplyBooth(a, b, width);
++    }
++    assert(false);
++    return {};
++  }
++
+   std::vector<Literal> BARREL_SHIFT(const Bundle& a,
+                                      const Bundle& b,
+                                      uint32_t n,
+@@ -602,115 +1003,9 @@ struct BitblastedOperation
+       }
+ 
+     } else if (auto* op = inst->try_as<Mul>()) {
+-      uint32_t n = op->outputWidth();
+-      uint32_t a_len = op->a().width();
+-      uint32_t b_len = op->b().width();
+-
+-      while (a_len >= 2 && op->a()[a_len - 1] == op->a()[a_len - 2]) {
+-        a_len--;
+-      }
+-      while (b_len >= 2 && op->b()[b_len - 1] == op->b()[b_len - 2]) {
+-        b_len--;
+-      }
+-
+-      std::vector<Literal> a_bits(a_len), b_bits(b_len);
+-      for (uint32_t i = 0; i < a_len; i++) {
+-        a_bits[i] = import(op->a()[i]);
+-      }
+-      for (uint32_t i = 0; i < b_len; i++) {
+-        b_bits[i] = import(op->b()[i]);
+-      }
+-
+-      // Phase 1: Collect partial products into columns.
+-      std::vector<std::vector<Literal>> columns(n);
+-
+-      {
+-        // The constant correction associated with each column
+-        std::vector<int> corrections(n);
+-
+-        // Regular products (non-sign rows/columns)
+-        for (uint32_t k = 0; k < b_len && k < n; k++) {
+-          for (uint32_t j = 0; j < a_len && j + k < n; j++) {
+-            Literal product = AND(a_bits[j], b_bits[k]);
+-
+-            if ((k == b_len - 1 || j == a_len - 1)
+-                && (k != b_len - 1 || j != a_len - 1)) {
+-              product = !product;
+-              corrections[j + k]--;
+-            }
+-
+-            if (product.isAlways(false)) {
+-              // can be ignored
+-            } else if (product.isAlways(true)) {
+-              corrections[j + k]++;
+-            } else {
+-              columns[j + k].push_back(product);
+-            }
+-          }
+-        }
+-
+-        // Now transfer constant corrections to columns
+-        int pending = 0;
+-        for (uint32_t i = 0; i < n; i++) {
+-          pending += corrections[i];
+-
+-          if (pending & 1) {
+-            columns[i].push_back(ControlNet::one());
+-          }
+-
+-          if (pending >= 0) {
+-            pending /= 2;
+-          } else {
+-            pending = (pending / 2) - (pending & 1);
+-          }
+-        }
+-      }
+-
+-      // Phase 2: Wallace tree reduction using full adders (3→2).
+-      for (;;) {
+-        size_t max_height = 0;
+-        for (uint32_t i = 0; i < n; i++) {
+-          max_height = std::max(max_height, columns[i].size());
+-        }
+-        if (max_height <= 2) {
+-          break;
+-        }
+-
+-        std::vector<std::vector<Literal>> next(n);
+-        for (uint32_t i = 0; i < n; i++) {
+-          auto& col = columns[i];
+-          while (col.size() >= 3) {
+-            Literal x = col.back();
+-            col.pop_back();
+-            Literal y = col.back();
+-            col.pop_back();
+-            Literal z = col.back();
+-            col.pop_back();
+-            Literal xy = XOR(x, y);
+-            next[i].push_back(XOR(xy, z));
+-            if (i + 1 < n) {
+-              next[i + 1].push_back(OR(AND(x, y), AND(xy, z)));
+-            }
+-          }
+-          for (auto& lit : col) {
+-            next[i].push_back(lit);
+-          }
+-        }
+-        columns = std::move(next);
+-      }
+-
+-      // Phase 3: Final addition via ADDER.
+-      std::vector<Literal> row_a(n, Literal::zero());
+-      std::vector<Literal> row_b(n, Literal::zero());
+-      for (uint32_t i = 0; i < n; i++) {
+-        if (!columns[i].empty()) {
+-          row_a[i] = columns[i][0];
+-        }
+-        if (columns[i].size() >= 2) {
+-          row_b[i] = columns[i][1];
+-        }
+-      }
+-      auto result = ADDER(row_a, row_b, Literal::zero());
++      const uint32_t n = op->outputWidth();
++      const auto [sum, carry, cin] = multiply(op->a(), op->b(), n);
++      const auto result = ADDER(sum, carry, cin);
+       for (uint32_t i = 0; i < n; i++) {
+         produce(i, result[i]);
+       }
+diff --git a/openroad/syn/src/synthesis.i b/openroad/syn/src/synthesis.i
+index c473d053d9..6c33bb249d 100644
+--- a/openroad/syn/src/synthesis.i
++++ b/openroad/syn/src/synthesis.i
+@@ -123,12 +123,19 @@ opt_cmd()
+ }
+ 
+ void
+-bitblast_impl_cmd(bool blast_arith, bool han_carlson, unsigned int rca_threshold)
++bitblast_impl_cmd(bool blast_arith,
++                  bool booth,
++                  bool yosys,
++                  bool han_carlson,
++                  unsigned int rca_threshold)
+ {
+   syn::Synthesis* synthesis = ord::OpenRoad::openRoad()->getSynthesis();
+   synthesis->bitblast(
+       blast_arith,
+-      {.adder = han_carlson ? syn::AdderArchitecture::HanCarlson
++      {.multiplier = booth ? syn::MultiplierArchitecture::Booth
++                     : yosys ? syn::MultiplierArchitecture::Yosys
++                             : syn::MultiplierArchitecture::Wallace,
++       .adder = han_carlson ? syn::AdderArchitecture::HanCarlson
+                            : syn::AdderArchitecture::BrentKung,
+        .rca_threshold = rca_threshold});
+ }
+diff --git a/openroad/syn/src/synthesis.tcl b/openroad/syn/src/synthesis.tcl
+index 1b6cdce697..ddbdeb96ef 100644
+--- a/openroad/syn/src/synthesis.tcl
++++ b/openroad/syn/src/synthesis.tcl
+@@ -56,8 +56,8 @@ proc bitblast_cmd { args } {
+   if { [info exists keys(-multiplier)] } {
+     set multiplier $keys(-multiplier)
+   }
+-  if { $multiplier ne "wallace" } {
+-    error "syn::bitblast_cmd -multiplier must be wallace"
++  if { $multiplier ni {yosys wallace booth} } {
++    error "syn::bitblast_cmd -multiplier must be yosys, wallace, or booth"
+   }
+   set adder han_carlson
+   if { [info exists keys(-adder)] } {
+@@ -73,7 +73,9 @@ proc bitblast_cmd { args } {
+       error "syn::bitblast_cmd -rca_threshold must be a nonnegative integer"
+     }
+   }
+-  bitblast_impl_cmd $blast_arith [expr { $adder eq "han_carlson" }] $rca_threshold
++  bitblast_impl_cmd $blast_arith [expr { $multiplier eq "booth" }] \
++    [expr { $multiplier eq "yosys" }] \
++    [expr { $adder eq "han_carlson" }] $rca_threshold
+ }
+ 
+ proc remove_ports { pattern } {

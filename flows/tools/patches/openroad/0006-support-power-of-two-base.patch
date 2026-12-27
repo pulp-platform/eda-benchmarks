@@ -1,0 +1,44 @@
+diff --git a/openroad/syn/src/elab/backend_builder.cc b/openroad/syn/src/elab/backend_builder.cc
+index 50b7f3e40f..89a5164de4 100644
+--- a/openroad/syn/src/elab/backend_builder.cc
++++ b/openroad/syn/src/elab/backend_builder.cc
+@@ -257,6 +257,39 @@ ir::Value BackendGraphBuilder::Biop(ast::BinaryOperator op,
+       }
+       return r;
+     }
++    case ast::BinaryOperator::Power: {
++      // For a constant base 2**k, the result is 1 << (k * exponent).
++      uint32_t stride = 0;
++      bool found_one = false;
++      for (uint32_t i = 0; i < ab.width(); ++i) {
++        const syn::Net bit = ab[i];
++        if (bit == syn::Net::zero()) {
++          continue;
++        }
++        if (bit != syn::Net::one() || found_one
++            || (a_signed && i + 1 == ab.width())) {
++          syn::reportError(
++              graph_->logger(), 71, "Power requires a positive constant power-of-two base");
++        }
++        found_one = true;
++        stride = i;
++      }
++      if (!found_one) {
++        syn::reportError(
++            graph_->logger(), 71, "Power requires a positive constant power-of-two base");
++      }
++      auto one = syn::Bundle(syn::Net::one()).zeroExtend(y_width);
++      if (stride == 0) {
++        return fromBundle(one);
++      }
++      auto result = g.add<syn::Shl>(one, bb, stride);
++      if (b_signed && bb.width() != 0) {
++        // Negative exponents of integral bases greater than one yield zero.
++        auto zero = syn::Bundle(syn::Net::zero()).zeroExtend(y_width);
++        result = g.add<syn::Mux>(bb[bb.width() - 1], zero, result);
++      }
++      return fromBundle(result);
++    }
+     case ast::BinaryOperator::Divide: {
+       uint64_t w = y_width;
+       extend(a, a_signed, w);

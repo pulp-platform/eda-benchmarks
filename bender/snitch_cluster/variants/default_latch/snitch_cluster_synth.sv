@@ -38,7 +38,7 @@ package pulp_benchmark_snitch_cluster_pkg;
   } snitch_cluster_outputs_t;
 endpackage
 
-`ifndef OSEDA_SNITCH_CLUSTER_PARENT_ONLY
+`ifndef PULP_BENCHMARK_SNITCH_CLUSTER_PARENT_ONLY
 
 module snitch_cluster_synth
   import pulp_benchmark_snitch_cluster_pkg::*;

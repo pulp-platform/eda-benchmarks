@@ -1,0 +1,103 @@
+diff --git a/openroad/syn/src/elab/driver.cc b/openroad/syn/src/elab/driver.cc
+index 2ba8f88..bf1be0c 100644
+--- a/openroad/syn/src/elab/driver.cc
++++ b/openroad/syn/src/elab/driver.cc
+@@ -21,6 +21,8 @@
+ #include "slang/ast/SemanticFacts.h"
+ #include "slang/ast/symbols/CompilationUnitSymbols.h"
+ #include "slang/ast/symbols/InstanceSymbols.h"
++#include "slang/ast/symbols/PortSymbols.h"
++#include "slang/ast/types/Type.h"
+ #include "slang/diagnostics/DiagnosticEngine.h"
+ #include "slang/diagnostics/Diagnostics.h"
+ #include "slang/driver/Driver.h"
+@@ -149,6 +151,22 @@ std::unique_ptr<Graph> elaborateImpl(utl::Logger* logger,
+     // Extract the graph from the top netlist's backend.
+     auto* builder = static_cast<BackendGraphBuilder*>(netlist.backend.get());
+     builder->graph().setName(std::string(instance->name));
++    for (const auto* symbol : instance->body.getPortList()) {
++      const auto* port = symbol->as_if<slang::ast::PortSymbol>();
++      if (!port || !port->internalSymbol) {
++        continue;
++      }
++      const auto name = netlist.id(*port->internalSymbol);
++      builder->graph().addPortName(name);
++      const auto& type = port->getType();
++      // Multidimensional, unpacked, and aggregate ports use the flattened IR width.
++      if (type.isSimpleBitVector()) {
++        const auto range = type.getFixedRange();
++        builder->graph().setPortDeclaration(
++            name,
++            {range.left, range.right, type.isSigned()});
++      }
++    }
+     return std::move(builder->graph_);
+   } catch (slang_frontend::InternalError& exc) {
+     if (exc.range.start().valid()) {
+diff --git a/openroad/syn/src/ir/Graph.cc b/openroad/syn/src/ir/Graph.cc
+index 9e1cbb5..519b77e 100644
+--- a/openroad/syn/src/ir/Graph.cc
++++ b/openroad/syn/src/ir/Graph.cc
+@@ -52,6 +52,8 @@ Graph::Graph()
+ 
+ Graph::Graph(Graph&& other) noexcept
+     : name_(std::move(other.name_)),
++      port_declarations_(std::move(other.port_declarations_)),
++      port_order_(std::move(other.port_order_)),
+       logger_(other.logger_),
+       table_(std::move(other.table_)),
+       heap_instances_(std::move(other.heap_instances_)),
+@@ -67,6 +69,8 @@ Graph& Graph::operator=(Graph&& other) noexcept
+       ::operator delete(inst);
+     }
+     name_ = std::move(other.name_);
++    port_declarations_ = std::move(other.port_declarations_);
++    port_order_ = std::move(other.port_order_);
+     logger_ = other.logger_;
+     table_ = std::move(other.table_);
+     heap_instances_ = std::move(other.heap_instances_);
+diff --git a/openroad/syn/src/ir/Graph.h b/openroad/syn/src/ir/Graph.h
+index a0a1bca..e8c88ad 100644
+--- a/openroad/syn/src/ir/Graph.h
++++ b/openroad/syn/src/ir/Graph.h
+@@ -19,6 +19,7 @@
+ #include <string_view>
+ #include <unordered_set>
+ #include <utility>
++#include <vector>
+ 
+ #include "syn/ir/Bundle.h"
+ #include "syn/ir/Instance.h"
+@@ -302,6 +303,23 @@ class Graph
+     }
+   }
+ 
++  struct PortDeclaration
++  {
++    int32_t left;
++    int32_t right;
++    bool is_signed;
++  };
++
++  void setPortDeclaration(std::string name, PortDeclaration declaration)
++  {
++    port_declarations_.insert_or_assign(std::move(name), declaration);
++  }
++
++  const auto& portDeclarations() const { return port_declarations_; }
++
++  void addPortName(std::string name) { port_order_.push_back(std::move(name)); }
++  const auto& portOrder() const { return port_order_; }
++
+   const std::string& name() const { return name_; }
+   void setName(const std::string& name) { name_ = name; }
+ 
+@@ -338,6 +356,8 @@ class Graph
+   }
+ 
+   std::string name_;
++  std::map<std::string, PortDeclaration> port_declarations_;
++  std::vector<std::string> port_order_;
+   utl::Logger* logger_ = nullptr;
+   NetTable table_;
+   std::unordered_set<Instance*> heap_instances_;

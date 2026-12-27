@@ -234,7 +234,7 @@ if [[ -f $data_dir/run.py ]]; then
       touch "$python_venv/.ready"
     fi
   ) 9> "$python_cache/.lock"
-  simulation_command=("$python_venv/bin/python" "$data_dir/run.py" "$case_data_dir" "$build_dir/V$top")
+  simulation_command=("$python_venv/bin/python" -B "$data_dir/run.py" "$case_data_dir" "$build_dir/V$top")
 fi
 printf 'Running %s/%s/%s (seed %s)\n' "$target" "$test_name" "$testcase" "$(verilator_seed)"
 run_in_directory "$directory"

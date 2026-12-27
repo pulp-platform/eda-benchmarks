@@ -4,7 +4,7 @@
  `include "mempool/mempool.svh"
  
  /* verilator lint_off DECLFILENAME */
-+`ifdef OSEDA_MEMPOOL_GROUP_ONLY
++`ifdef PULP_BENCHMARK_MEMPOOL_GROUP_ONLY
 +(* blackbox *)
 +`endif
  module mempool_tile
@@ -15,7 +15,7 @@
    input  logic              [NumCoresPerTile-1:0]                                 wake_up_i
  );
 +
-+`ifndef OSEDA_MEMPOOL_GROUP_ONLY
++`ifndef PULP_BENCHMARK_MEMPOOL_GROUP_ONLY
  
    /****************
     *   Includes   *

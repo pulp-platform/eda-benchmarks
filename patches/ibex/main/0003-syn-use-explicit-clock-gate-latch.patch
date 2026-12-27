@@ -1,0 +1,18 @@
+--- a/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_clock_gating.sv
++++ b/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_clock_gating.sv
+@@ -18,11 +18,15 @@
+ );
+ 
+   logic en_latch /* verilator clock_enable */;
++`ifdef PULP_BENCHMARK_SYN
++  bench_latch_low i_gate_latch (.clk_i, .d_i(en_i | test_en_i), .q_o(en_latch));
++`else
+   always_latch begin
+     if (!clk_i) begin
+       en_latch = en_i | test_en_i;
+     end
+   end
++`endif
+   assign clk_o = en_latch & clk_i;
+ 
+ endmodule

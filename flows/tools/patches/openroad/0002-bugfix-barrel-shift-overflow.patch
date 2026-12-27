@@ -1,0 +1,183 @@
+diff --git a/openroad/syn/src/flow/bitblast.cc b/openroad/syn/src/flow/bitblast.cc
+index d01b08be94..686accb18f 100644
+--- a/openroad/syn/src/flow/bitblast.cc
++++ b/openroad/syn/src/flow/bitblast.cc
+@@ -351,2 +351,52 @@ struct BitblastedOperation
+   }
++
++  std::vector<Literal> BARREL_SHIFT(const Bundle& a,
++                                     const Bundle& b,
++                                     uint32_t n,
++                                     uint32_t stride,
++                                     bool shift_left,
++                                     bool sign_extend)
++  {
++    assert(n > 0 && n == a.width());
++    assert(!shift_left || !sign_extend);
++    std::vector<Literal> cur(n);
++    for (uint32_t i = 0; i < n; ++i) {
++      cur[i] = import(a[i]);
++    }
++    if (stride == 0) {
++      return cur;
++    }
++    const Literal fill = sign_extend ? import(a[n - 1])
++                                    : Literal::zero();
++    uint32_t bb_width = 1;
++    for (uint32_t remaining = n - 1; remaining != 0; remaining >>= 1) {
++      ++bb_width;
++    }
++    bb_width = std::min(bb_width, b.width());
++    Literal overflow = Literal::zero();
++    for (uint32_t k = bb_width; k < b.width(); ++k) {
++      overflow = OR(overflow, import(b[k]));
++    }
++    for (uint32_t i = 0; i < n; ++i) {
++      cur[i] = MUX(overflow, fill, cur[i]);
++    }
++    for (uint32_t k = 0; k < bb_width; ++k) {
++      const Literal select = import(b[k]);
++      const uint64_t shift = (uint64_t{1} << k) * stride;
++      std::vector<Literal> next(n);
++      for (uint32_t i = 0; i < n; ++i) {
++        Literal shifted = fill;
++        if (shift < n) {
++          if (shift_left && i >= shift) {
++            shifted = cur[i - shift];
++          } else if (!shift_left && uint64_t{i} + shift < n) {
++            shifted = cur[i + shift];
++          }
++        }
++        next[i] = MUX(select, shifted, cur[i]);
++      }
++      cur = std::move(next);
++    }
++    return cur;
++  }
+ 
+@@ -450,113 +500,32 @@ struct BitblastedOperation
+         produce(i, XOR(a, b));
+       }
+     } else if (auto* op = inst->try_as<Shl>()) {
+-      // Barrel shifter: for each bit k of b, conditionally shift left
+-      // by 2^k * stride.
+-      uint32_t n = op->outputWidth();
+-      std::vector<Literal> cur(n);
+-      for (uint32_t i = 0; i < n; i++) {
+-        cur[i] = (i < op->a().width()) ? import(op->a()[i]) : Literal::zero();
+-      }
+-      for (uint32_t k = 0; k < op->b().width(); k++) {
+-        Literal bk = import(op->b()[k]);
+-        uint32_t shift = (1u << k) * op->stride();
+-        if (shift >= n) {
+-          // If this bit is set, result is all zeros.
+-          for (uint32_t i = 0; i < n; i++) {
+-            cur[i] = AND(cur[i], !bk);
+-          }
+-          break;
+-        }
+-        std::vector<Literal> next(n);
+-        for (uint32_t i = 0; i < n; i++) {
+-          Literal shifted = (i >= shift) ? cur[i - shift] : Literal::zero();
+-          next[i] = MUX(bk, shifted, cur[i]);
+-        }
+-        cur = std::move(next);
+-      }
+-      for (uint32_t i = 0; i < n; i++) {
++      const auto cur = BARREL_SHIFT(op->a(), op->b(), op->outputWidth(),
++                                    op->stride(), true, false);
++      for (uint32_t i = 0; i < cur.size(); ++i) {
+         produce(i, cur[i]);
+       }
+ 
+     } else if (auto* op = inst->try_as<UShr>()) {
+-      uint32_t n = op->outputWidth();
+-      std::vector<Literal> cur(n);
+-      for (uint32_t i = 0; i < n; i++) {
+-        cur[i] = (i < op->a().width()) ? import(op->a()[i]) : Literal::zero();
+-      }
+-      for (uint32_t k = 0; k < op->b().width(); k++) {
+-        Literal bk = import(op->b()[k]);
+-        uint32_t shift = (1u << k) * op->stride();
+-        if (shift >= n) {
+-          for (uint32_t i = 0; i < n; i++) {
+-            cur[i] = AND(cur[i], !bk);
+-          }
+-          break;
+-        }
+-        std::vector<Literal> next(n);
+-        for (uint32_t i = 0; i < n; i++) {
+-          Literal shifted = (i + shift < n) ? cur[i + shift] : Literal::zero();
+-          next[i] = MUX(bk, shifted, cur[i]);
+-        }
+-        cur = std::move(next);
+-      }
+-      for (uint32_t i = 0; i < n; i++) {
++      const auto cur = BARREL_SHIFT(op->a(), op->b(), op->outputWidth(),
++                                    op->stride(), false, false);
++      for (uint32_t i = 0; i < cur.size(); ++i) {
+         produce(i, cur[i]);
+       }
+ 
+     } else if (auto* op = inst->try_as<SShr>()) {
+-      uint32_t n = op->outputWidth();
+-      std::vector<Literal> cur(n);
+-      for (uint32_t i = 0; i < n; i++) {
+-        cur[i] = (i < op->a().width()) ? import(op->a()[i]) : Literal::zero();
+-      }
+-      Literal sign = import(op->a()[op->a().width() - 1]);
+-      for (uint32_t k = 0; k < op->b().width(); k++) {
+-        Literal bk = import(op->b()[k]);
+-        uint32_t shift = (1u << k) * op->stride();
+-        if (shift >= n) {
+-          // All bits become sign.
+-          for (uint32_t i = 0; i < n; i++) {
+-            cur[i] = MUX(bk, sign, cur[i]);
+-          }
+-          break;
+-        }
+-        std::vector<Literal> next(n);
+-        for (uint32_t i = 0; i < n; i++) {
+-          Literal shifted = (i + shift < n) ? cur[i + shift] : sign;
+-          next[i] = MUX(bk, shifted, cur[i]);
+-        }
+-        cur = std::move(next);
+-      }
+-      for (uint32_t i = 0; i < n; i++) {
++      const auto cur = BARREL_SHIFT(op->a(), op->b(), op->outputWidth(),
++                                    op->stride(), false, true);
++      for (uint32_t i = 0; i < cur.size(); ++i) {
+         produce(i, cur[i]);
+       }
+ 
+     } else if (auto* op = inst->try_as<XShr>()) {
+       // Like UShr but fill with undef (which in the AIG is zero —
+       // the SAT model handles X separately).
+-      uint32_t n = op->outputWidth();
+-      std::vector<Literal> cur(n);
+-      for (uint32_t i = 0; i < n; i++) {
+-        cur[i] = (i < op->a().width()) ? import(op->a()[i]) : Literal::zero();
+-      }
+-      for (uint32_t k = 0; k < op->b().width(); k++) {
+-        Literal bk = import(op->b()[k]);
+-        uint32_t shift = (1u << k) * op->stride();
+-        if (shift >= n) {
+-          for (uint32_t i = 0; i < n; i++) {
+-            cur[i] = AND(cur[i], !bk);
+-          }
+-          break;
+-        }
+-        std::vector<Literal> next(n);
+-        for (uint32_t i = 0; i < n; i++) {
+-          Literal shifted = (i + shift < n) ? cur[i + shift] : Literal::zero();
+-          next[i] = MUX(bk, shifted, cur[i]);
+-        }
+-        cur = std::move(next);
+-      }
+-      for (uint32_t i = 0; i < n; i++) {
++      const auto cur = BARREL_SHIFT(op->a(), op->b(), op->outputWidth(),
++                                    op->stride(), false, false);
++      for (uint32_t i = 0; i < cur.size(); ++i) {
+         produce(i, cur[i]);
+       }
+ 

@@ -15,6 +15,7 @@ parser.add_argument('package_archive', type=Path)
 parser.add_argument('output', type=Path)
 args = parser.parse_args()
 package = args.package.resolve()
+licenses = Path(__file__).resolve().with_name('simulator-licenses')
 family, variant = args.target.split('.')
 build = package / family / 'variants' / variant / 'build/verilator'
 executables = sorted(p for p in build.glob('*/V*') if p.is_file() and p.stat().st_mode & 0o111)
@@ -52,11 +53,11 @@ with tempfile.TemporaryDirectory() as temporary:
         'Component licenses and notices retain their package-relative paths.\n\n'
         + host_libraries)
     for notice in ('LICENSE.IEEE-1800', 'LICENSE.Artistic-2.0'):
-        shutil.copyfile(package / 'tools/licenses/verilator' / notice, metadata / notice)
+        shutil.copyfile(licenses / 'verilator' / notice, metadata / notice)
     for notice in host_licenses:
-        shutil.copyfile(package / 'tools/licenses/host-libraries' / notice, metadata / notice)
+        shutil.copyfile(licenses / 'host-libraries' / notice, metadata / notice)
     if family == 'ibex':
-        notices = package / 'tools/licenses/spike-aadf648'
+        notices = licenses / 'spike-aadf648'
         shutil.copytree(notices, metadata / 'spike')
     with tarfile.open(args.output, 'w:gz', dereference=True) as archive:
         for path in executables:

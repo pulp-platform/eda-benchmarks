@@ -1,0 +1,327 @@
+diff --git a/openroad/syn/include/syn/synthesis.h b/openroad/syn/include/syn/synthesis.h
+index 88d12605a8..dd1fbdd5c9 100644
+--- a/openroad/syn/include/syn/synthesis.h
++++ b/openroad/syn/include/syn/synthesis.h
+@@ -97,6 +97,9 @@ class Synthesis : public sta::dbStaState
+   // Constant folding and short-circuit optimization.
+   void opt();
+ 
++  // Recognize eligible multiply-add expressions.
++  void fuseMaccs();
++
+   // Split wide bitwise operations into per-bit fine operations.
+   void bitblast(bool blast_arith = true, BitblastOptions options = {});
+ 
+@@ -151,6 +154,7 @@ class Synthesis : public sta::dbStaState
+ // Free-function entry points re-declared here so tests don't need to
+ // pull in the private flow/ headers. The Synthesis methods of the same
+ // names forward to these.
++void fuseMaccs(Graph& g);
+ void bitblast(Graph& g,
+               bool blast_arith = true,
+               BitblastOptions options = {});
+diff --git a/openroad/syn/src/flow/bitblast.cc b/openroad/syn/src/flow/bitblast.cc
+index 50a24744f7..4db5348ff6 100644
+--- a/openroad/syn/src/flow/bitblast.cc
++++ b/openroad/syn/src/flow/bitblast.cc
+@@ -26,6 +26,7 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstdlib>
++#include <list>
+ #include <map>
+ #include <optional>
+ #include <set>
+@@ -1197,6 +1198,228 @@ struct BitblastedOperation
+   }
+ };
+ 
++namespace {
++
++class MaccFusion
++{
++ public:
++  explicit MaccFusion(Graph& graph) : graph_(graph), uses_(graph.tableSize()) {}
++
++  void run()
++  {
++    collectCandidates();
++    mergeCandidates();
++    emitReductions();
++  }
++
++ private:
++  struct Use
++  {
++    const Instance* consumer = nullptr;
++    bool repeated = false;
++    bool shared = false;
++  };
++
++  struct Term
++  {
++    BundleView value;
++    const Mul* product = nullptr;
++  };
++
++  struct Candidate
++  {
++    const Adc* adc;
++    uint32_t width;
++    std::list<Term> terms;
++    bool fused = false;
++  };
++
++  Graph& graph_;
++  std::vector<Use> uses_;
++  std::map<NetTableId, Candidate> candidates_;
++
++  const Use& use(Net bit) const { return uses_[Graph::netId(bit)]; }
++
++  void collectCandidates()
++  {
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (const auto* name = inst->try_as<Name>(); name && name->tentative()) {
++        return;
++      }
++      inst->visit([&](Net bit) {
++        auto& u = uses_[Graph::netId(bit)];
++        if (u.consumer) {
++          u.repeated = true;
++          u.shared = u.shared || u.consumer != inst;
++        }
++        u.consumer = inst;
++      });
++    });
++
++    graph_.forEachInstance([&](const Instance* inst) {
++      const auto* adc = inst->try_as<Adc>();
++      if (!adc || adc->a().empty() || adc->a().width() != adc->b().width()) {
++        return;
++      }
++      const auto output = graph_.output(adc);
++      uint32_t width = output.width();
++      while (width && !use(output[width - 1]).consumer) {
++        --width;
++      }
++      if (width) {
++        candidates_.emplace(Graph::netId(output[0]), Candidate{adc, width, {}});
++      }
++    });
++  }
++
++  static uint32_t unsignedWidth(BundleView operand)
++  {
++    uint32_t width = operand.width();
++    while (width > 0 && operand[width - 1] == Net::zero()) {
++      --width;
++    }
++    return width;
++  }
++
++  const Mul* singleUseProduct(BundleView operand, uint32_t width) const
++  {
++    const auto [inst, offset] = graph_.resolve(operand[0]);
++    const auto* mul = inst->try_as<Mul>();
++    if (!mul || offset != 0 || mul->b().width() != mul->outputWidth()) {
++      return nullptr;
++    }
++    const auto product = graph_.output(mul);
++    uint32_t used = 0;
++    while (used < operand.width() && used < product.width()
++           && operand[used] == product[used]) {
++      if (use(product[used]).repeated) {
++        return nullptr;
++      }
++      ++used;
++    }
++    const uint32_t live = std::min(operand.width(), width);
++    if (used < live && unsignedWidth(operand.slice(0, live)) != used) {
++      return nullptr;
++    }
++    if (width > used
++        && uint64_t{unsignedWidth(mul->a())} + unsignedWidth(mul->b()) > used) {
++      return nullptr;
++    }
++    for (uint32_t i = used; i < product.width(); ++i) {
++      if (use(product[i]).consumer) {
++        return nullptr;
++      }
++    }
++    return mul;
++  }
++
++  Candidate* childSum(BundleView operand,
++                      BundleView other,
++                      const Candidate& parent)
++  {
++    const uint32_t width = parent.width;
++    auto it = candidates_.find(Graph::netId(operand[0]));
++    if (it == candidates_.end()) {
++      return nullptr;
++    }
++    auto& child = it->second;
++    if (child.width < width || width > operand.width()
++        || graph_.resolve(parent.adc->cin()).first == child.adc) {
++      return nullptr;
++    }
++    for (Net bit : other) {
++      if (graph_.resolve(bit).first == child.adc) {
++        return nullptr;
++      }
++    }
++    const auto output = graph_.output(child.adc);
++    for (uint32_t i = 0; i < width; ++i) {
++      if (operand[i] != output[i] || use(output[i]).shared) {
++        return nullptr;
++      }
++    }
++    for (uint32_t i = width; i < child.width; ++i) {
++      const auto& u = use(output[i]);
++      if (u.shared || (u.consumer && u.consumer != parent.adc)) {
++        return nullptr;
++      }
++    }
++    return &child;
++  }
++
++  void mergeCandidates()
++  {
++    // Normalized net IDs put each producer before its consumers.
++    for (auto& [id, candidate] : candidates_) {
++      const auto* adc = candidate.adc;
++      const auto width = candidate.width;
++      if (adc->cin() != Net::zero()) {
++        candidate.terms.push_back({adc->cin()});
++      }
++      const auto collect = [&](BundleView operand, BundleView other) {
++        if (auto* child = childSum(operand, other, candidate)) {
++          candidate.terms.splice(candidate.terms.end(), child->terms);
++          candidate.fused = true;
++        } else {
++          const auto* mul = singleUseProduct(operand, width);
++          candidate.terms.push_back({operand, mul});
++          candidate.fused = candidate.fused || mul != nullptr;
++        }
++      };
++      collect(adc->a(), adc->b());
++      collect(adc->b(), adc->a());
++    }
++  }
++
++  void emitReductions()
++  {
++    for (const auto& [id, candidate] : candidates_) {
++      if (!candidate.fused || candidate.terms.empty()) {
++        continue;
++      }
++      const auto width = candidate.width;
++      const auto resize = [width](BundleView operand) {
++        return operand.width() >= width ? Bundle(operand.slice(0, width))
++                                        : Bundle(operand).zeroExtend(width);
++      };
++      Bundle a, b, addends, carry_ins, support;
++      for (const auto& term : candidate.terms) {
++        if (const auto* mul = term.product) {
++          a.append(resize(mul->a()));
++          b.append(resize(mul->b()));
++          support.append(mul->a());
++          support.append(mul->b());
++        } else {
++          support.append(term.value);
++          if (unsignedWidth(term.value) > 1) {
++            addends.append(resize(term.value));
++          } else if (term.value[0] != Net::zero()) {
++            carry_ins.append(Bundle(term.value[0]));
++          }
++        }
++      }
++      const Bundle reduced = graph_.add<AddReduction>(width,
++                                                      std::move(a),
++                                                      std::move(b),
++                                                      std::move(addends),
++                                                      std::move(carry_ins));
++      graph_.replace(graph_.output(candidate.adc).slice(0, width),
++                     reduced,
++                     Graph::Equivalence::TwoValued,
++                     support);
++    }
++    graph_.normalize();
++  }
++};
++
++}  // namespace
++
++void fuseMaccs(Graph& graph)
++{
++  graph.normalize();
++  MaccFusion(graph).run();
++}
++
+ void bitblast(Graph& g, bool blast_arith, BitblastOptions options)
+ {
+   g.normalize();
+diff --git a/openroad/syn/src/flow/constant_fold.cc b/openroad/syn/src/flow/constant_fold.cc
+index 1d8b6b5749..c374b23244 100644
+--- a/openroad/syn/src/flow/constant_fold.cc
++++ b/openroad/syn/src/flow/constant_fold.cc
+@@ -214,6 +214,21 @@ static void foldCombinationals(Graph& g)
+       }
+ 
+     } else if (auto* op = inst->try_as<Adc>()) {
++      // Keep a shifted product distinct from a direct multiply operand.
++      // Peeling its low zero bits would hide the shift from MACC recognition.
++      const auto hasShiftedProduct = [&](BundleView operand) {
++        for (uint32_t i = 0; i < operand.width(); ++i) {
++          const Net bit = stripBuffers(g, operand[i]);
++          if (bit != Net::zero()) {
++            const auto [source, offset] = g.resolve(bit);
++            return i != 0 && offset == 0 && source->is<Mul>();
++          }
++        }
++        return false;
++      };
++      if (hasShiftedProduct(op->a()) || hasShiftedProduct(op->b())) {
++        return;
++      }
+       // Bits worth of output already emitted
+       uint32_t emitted = 0;
+ 
+diff --git a/openroad/syn/src/synthesis.cpp b/openroad/syn/src/synthesis.cpp
+index e25cc8558c..9e348ea257 100644
+--- a/openroad/syn/src/synthesis.cpp
++++ b/openroad/syn/src/synthesis.cpp
+@@ -313,6 +313,15 @@ void Synthesis::opt()
+   constantFold(*graph_);
+ }
+ 
++void Synthesis::fuseMaccs()
++{
++  if (!graph_) {
++    logger_->error(utl::SYN, 82, "No graph. Run syn::elaborate first.");
++    return;
++  }
++  syn::fuseMaccs(*graph_);
++}
++
+ void Synthesis::bitblast(bool blast_arith, BitblastOptions options)
+ {
+   if (!graph_) {
+diff --git a/openroad/syn/src/synthesis.i b/openroad/syn/src/synthesis.i
+index 6c33bb249d..da8e2ab1e3 100644
+--- a/openroad/syn/src/synthesis.i
++++ b/openroad/syn/src/synthesis.i
+@@ -122,6 +122,13 @@ opt_cmd()
+   synthesis->opt();
+ }
+ 
++void
++fuse_maccs_cmd()
++{
++  syn::Synthesis* synthesis = ord::OpenRoad::openRoad()->getSynthesis();
++  synthesis->fuseMaccs();
++}
++
+ void
+ bitblast_impl_cmd(bool blast_arith,
+                   bool booth,

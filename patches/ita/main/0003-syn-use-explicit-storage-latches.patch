@@ -1,0 +1,52 @@
+--- a/src/ita_register_file_1w_multi_port_read.sv
++++ b/src/ita_register_file_1w_multi_port_read.sv
+@@ -156,6 +156,13 @@
+     //-- Data is sampled on rising clock edge
+ 
+ 
++`ifdef PULP_BENCHMARK_SYN
++    for (genvar word = 0; word < NUM_WORDS; word++) begin : gen_word_latches
++      bench_latch_high #(.WIDTH(DATA_WIDTH)) i_latch (
++        .clk_i(ClocksxC[word]), .d_i(WDataIntxD), .q_o(MemContentxDP[word])
++      );
++    end
++`else
+     always_latch
+     begin : latch_wdata
+       for(k=0; k<NUM_WORDS; k++)
+@@ -164,6 +171,6 @@
+               MemContentxDP[k] <= WDataIntxD;
+         end
+     end
+-
++`endif
+ 
+ endmodule
+--- a/src/ita_register_file_1w_multi_port_read_we.sv
++++ b/src/ita_register_file_1w_multi_port_read_we.sv
+@@ -166,6 +166,17 @@
+     //-- Data is sampled on rising clock edge
+ 
+ 
++`ifdef PULP_BENCHMARK_SYN
++    for (genvar word = 0; word < NUM_WORDS; word++) begin : gen_word_latches
++      for (genvar byte_idx = 0; byte_idx < N_EN; byte_idx++) begin : gen_byte_latches
++        bench_latch_high #(.WIDTH(DATA_WIDTH/N_EN)) i_latch (
++          .clk_i(ClocksxC[word][byte_idx]),
++          .d_i(WDataIntxD[byte_idx]),
++          .q_o(MemContentxDP[word][byte_idx])
++        );
++      end
++    end
++`else
+     always_latch
+     begin : latch_wdata
+       for(k=0; k<NUM_WORDS; k++)
+@@ -177,6 +188,6 @@
+               end
+         end
+     end
+-
++`endif
+ 
+ endmodule

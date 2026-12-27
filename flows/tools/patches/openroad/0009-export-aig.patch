@@ -1,0 +1,701 @@
+diff --git a/openroad/syn/BUILD b/openroad/syn/BUILD
+index a93a33b..960eae6 100644
+--- a/openroad/syn/BUILD
++++ b/openroad/syn/BUILD
+@@ -33,6 +33,7 @@ cc_library(
+         "src/flow/opt_gatefusion.h",
+         "src/flow/sequential_mapper.cc",
+         "src/flow/target_index.cc",
++        "src/flow/write_aig.cc",
+         "src/synthesis.cpp",
+     ],
+     hdrs = [
+@@ -57,6 +58,7 @@ cc_library(
+         "//openroad/syn/src/ir",
+         "//openroad/utl",
+         "@abc",
++        "@boost.json",
+     ],
+ )
+ 
+diff --git a/openroad/syn/include/syn/synthesis.h b/openroad/syn/include/syn/synthesis.h
+index 232ddcd..330136c 100644
+--- a/openroad/syn/include/syn/synthesis.h
++++ b/openroad/syn/include/syn/synthesis.h
+@@ -3,6 +3,7 @@
+ 
+ #pragma once
+ 
++#include <cstdint>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -65,6 +66,9 @@ class Synthesis : public sta::dbStaState
+   // Print cell statistics.
+   void stats() const;
+ 
++  void writeAig(const std::string& aig_path,
++                const std::string& boundary_path) const;
++
+   // Print memory usage breakdown.
+   void memoryUsage() const;
+ 
+diff --git a/openroad/syn/src/flow/write_aig.cc b/openroad/syn/src/flow/write_aig.cc
+new file mode 100644
+index 0000000..d68661d
+--- /dev/null
++++ b/openroad/syn/src/flow/write_aig.cc
+@@ -0,0 +1,620 @@
++// Copyright (c) 2026 ETH Zurich and University of Bologna.
++// SPDX-License-Identifier: Apache-2.0
++
++#include <algorithm>
++#include <bitset>
++#include <cstdint>
++#include <cstdio>
++#include <filesystem>
++#include <limits>
++#include <stdexcept>
++#include <string>
++#include <string_view>
++#include <unordered_map>
++#include <unordered_set>
++#include <utility>
++#include <vector>
++
++#include "boost/json.hpp"
++#include "syn/ir/Graph.h"
++#include "syn/ir/Instance.h"
++#include "syn/synthesis.h"
++
++namespace syn {
++namespace {
++
++using AigLit = uint32_t;
++
++namespace json = boost::json;
++
++struct AigBoundary
++{
++  AigLit literal;
++  std::string name;
++};
++
++struct BoundaryRange
++{
++  size_t begin = 0;
++  size_t end = 0;
++
++  json::array take(const std::vector<AigBoundary>& boundaries, uint32_t width)
++  {
++    if (begin > end || width > end - begin) {
++      throw std::runtime_error("AIG boundary: missing symbol");
++    }
++    json::array bits;
++    bits.reserve(width);
++    for (uint32_t i = 0; i < width; ++i) {
++      bits.emplace_back(boundaries.at(begin++).name);
++    }
++    return bits;
++  }
++};
++
++struct BoundaryOffsets
++{
++  BoundaryRange inputs;
++  BoundaryRange outputs;
++};
++
++class ReadOnlyAig
++{
++ public:
++  explicit ReadOnlyAig(const Graph& graph) : graph_(graph)
++  {
++    net_literals_.assign(graph_.tableSize(), missing);
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (const auto* input = inst->try_as<Input>()) {
++        const auto bits = graph_.output(input);
++        const auto start = inputs_.size();
++        for (uint32_t i = 0; i < bits.width(); ++i) {
++          source(bits[i], "primary_input", input->name(), input->name(), i);
++        }
++        offsets_[input].inputs = {start, inputs_.size()};
++      } else if (const auto* op = inst->try_as<Other>()) {
++        for (const auto& port : op->ports()) {
++          if (port.direction == Other::Port::kInOut
++              || (port.direction == Other::Port::kInput
++                  && port.value.width() != port.width)) {
++            throw std::runtime_error("AIG export: unsupported opaque port");
++          }
++        }
++      } else if (!inst->is<Dff>() && !inst->is<Output>()
++                 && !inst->is<Name>()
++                 && !inst->is<TieLow>() && !inst->is<TieHigh>()
++                 && !inst->is<TieX>() && !inst->is<Dangling>()
++                 && !inst->is<Buffer>() && !inst->is<Not>()
++                 && !inst->is<And>() && !inst->is<Andnot>()
++                 && !inst->is<Or>() && !inst->is<Xor>() && !inst->is<Mux>()) {
++        throw std::runtime_error("AIG export: residual arithmetic, mapped cell or unsupported node");
++      }
++    });
++    graph_.forEachNet([&](Net net, const Instance* inst, uint32_t) {
++      if (inst->is<TieLow>() || inst->is<TieX>() || inst->is<Dangling>()) {
++        net_literals_.at(Graph::netId(net)) = 0;
++      } else if (inst->is<TieHigh>()) {
++        net_literals_.at(Graph::netId(net)) = 1;
++      }
++    });
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (inst->is<Dff>()) {
++        const auto start = inputs_.size();
++        const auto owner = std::to_string(inst->baseIndex());
++        const auto q = graph_.output(inst);
++        for (uint32_t i = 0; i < q.width(); ++i) {
++          source(q[i], "state_output", owner, "Q", i);
++        }
++        offsets_[inst].inputs = {start, inputs_.size()};
++      }
++    });
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (const auto* op = inst->try_as<Other>()) {
++        const auto start = inputs_.size();
++        const auto owner = op->cellType() + "@" + std::to_string(op->baseIndex());
++        const auto out = graph_.output(op);
++        uint32_t offset = 0;
++        for (const auto& port : op->ports()) {
++          if (port.direction == Other::Port::kOutput) {
++            if (port.name.empty() && port.width != 0) {
++              throw std::runtime_error("AIG export: missing opaque output schema");
++            }
++            for (uint32_t i = 0; i < port.width; ++i) {
++              source(out[offset++], "opaque_output", owner, port.name, i);
++            }
++          }
++        }
++        offsets_[inst].inputs = {start, inputs_.size()};
++      }
++    });
++
++    first_and_ = nodes_.size();
++    {
++      std::vector<bool> visiting(graph_.tableSize(), false);
++      graph_.forEachNet([&](Net net, const Instance* inst, uint32_t) {
++        if (inst->outputWidth() != 0
++            && net_literals_.at(Graph::netId(net)) == missing) {
++          convert(net, visiting);
++        }
++      });
++    }
++
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (const auto* op = inst->try_as<Output>()) {
++        const auto start = outputs_.size();
++        for (uint32_t i = 0; i < op->value().width(); ++i) {
++          sink(op->value()[i], false, "primary_output", op->name(), op->name(), i);
++        }
++        offsets_[inst].outputs = {start, outputs_.size()};
++      }
++    });
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (const auto* op = inst->try_as<Dff>()) {
++        const auto start = outputs_.size();
++        const auto owner = std::to_string(op->baseIndex());
++        for (uint32_t i = 0; i < op->data().width(); ++i) {
++          sink(op->data()[i], false, "state_data_input", owner, "D", i);
++        }
++        const std::pair<const char*, ControlNet> controls[] = {
++            {"clock", op->clock()}, {"clear", op->clear()},
++            {"reset", op->reset()}, {"enable", op->enable()}};
++        for (const auto& [name, cn] : controls) {
++          sink(cn.net(), cn.isNegative(), "state_control_input", owner, name, 0);
++        }
++        offsets_[inst].outputs = {start, outputs_.size()};
++      }
++    });
++    graph_.forEachInstance([&](const Instance* inst) {
++      if (const auto* op = inst->try_as<Other>()) {
++        const auto start = outputs_.size();
++        const auto owner = op->cellType() + "@" + std::to_string(op->baseIndex());
++        for (const auto& port : op->ports()) {
++          if (port.direction == Other::Port::kInput) {
++            for (uint32_t i = 0; i < port.width; ++i) {
++              sink(port.value[i], false, "opaque_input", owner, port.name, i);
++            }
++          }
++        }
++        offsets_[inst].outputs = {start, outputs_.size()};
++      }
++    });
++  }
++
++  const Graph& graph() const { return graph_; }
++  const auto& nodes() const { return nodes_; }
++  const auto& inputs() const { return inputs_; }
++  const auto& outputs() const { return outputs_; }
++  size_t firstAnd() const { return first_and_; }
++  BoundaryOffsets offsets(const Instance* inst) const { return offsets_.at(inst); }
++
++ private:
++  void convert(Net root, std::vector<bool>& visiting)
++  {
++    std::vector<std::pair<Net, bool>> todo{{root, false}};
++    while (!todo.empty()) {
++      const auto [net, finish] = todo.back();
++      todo.pop_back();
++      const auto id = Graph::netId(net);
++      if (net_literals_.at(id) != missing) {
++        continue;
++      }
++      const auto [inst, i] = graph_.resolve(net);
++      if (!finish) {
++        if (visiting.at(id)) {
++          throw std::runtime_error("AIG export: combinational cycle");
++        }
++        visiting[id] = true;
++        todo.emplace_back(net, true);
++        inst->visitSlice(i, [&](Net input) {
++          if (net_literals_.at(Graph::netId(input)) == missing) {
++            todo.emplace_back(input, false);
++          }
++        });
++        continue;
++      }
++      AigLit lit;
++      if (auto* op = inst->try_as<And>()) {
++        lit = addAnd(get(op->a()[i]), get(op->b()[i]));
++      } else if (auto* op = inst->try_as<Andnot>()) {
++        lit = addAnd(get(op->a()[i]), get(op->b()[i]) ^ 1);
++      } else if (auto* op = inst->try_as<Or>()) {
++        lit = addAnd(get(op->a()[i]) ^ 1, get(op->b()[i]) ^ 1) ^ 1;
++      } else if (auto* op = inst->try_as<Xor>()) {
++        const auto a = get(op->a()[i]), b = get(op->b()[i]);
++        const auto x = addAnd(a, b ^ 1), y = addAnd(a ^ 1, b);
++        lit = addAnd(x ^ 1, y ^ 1) ^ 1;
++      } else if (auto* op = inst->try_as<Mux>()) {
++        const auto s = get(op->sel());
++        const auto x = addAnd(s, get(op->a()[i]));
++        const auto y = addAnd(s ^ 1, get(op->b()[i]));
++        lit = addAnd(x ^ 1, y ^ 1) ^ 1;
++      } else if (auto* op = inst->try_as<Not>()) {
++        lit = get(op->a()[i]) ^ 1;
++      } else if (auto* op = inst->try_as<Buffer>()) {
++        lit = get(op->a()[i]);
++      } else {
++        throw std::runtime_error("AIG export: unsupported output node");
++      }
++      net_literals_.at(id) = lit;
++      visiting[id] = false;
++    }
++  }
++
++  AigLit get(Net net) const
++  {
++    const auto lit = net_literals_.at(Graph::netId(net));
++    if (lit == missing) {
++      throw std::runtime_error("AIG export: cycle/non-topological or missing boundary");
++    }
++    return lit;
++  }
++
++  AigLit addNode(AigLit a, AigLit b)
++  {
++    if (nodes_.size() >= missing / 2) {
++      throw std::overflow_error("AIG export: too many nodes_ for 32-bit literals");
++    }
++    const AigLit lit = static_cast<AigLit>(nodes_.size()) * 2;
++    nodes_.emplace_back(a, b);
++    return lit;
++  }
++
++  AigLit addAnd(AigLit a, AigLit b)
++  {
++    return addNode(std::max(a, b), std::min(a, b));
++  }
++
++  void source(Net net, const std::string& kind, const std::string& owner,
++              const std::string& port, uint32_t bit)
++  {
++    const AigLit lit = addNode(0, 0);
++    net_literals_.at(Graph::netId(net)) = lit;
++    inputs_.push_back({lit, aigerName('i', inputs_.size(), kind, owner, port, bit)});
++  }
++
++  void sink(Net net, bool inverse, const std::string& kind,
++            const std::string& owner, const std::string& port, uint32_t bit)
++  {
++    outputs_.push_back({get(net) ^ inverse,
++                       aigerName('o', outputs_.size(), kind, owner, port, bit)});
++  }
++
++  static std::string aigerName(char direction,
++                               size_t index,
++                               const std::string& kind,
++                               const std::string& owner,
++                               const std::string& port,
++                               uint32_t bit)
++  {
++    const auto label
++        = kind.starts_with("primary_") ? port : kind + "_" + owner + "_" + port;
++    std::string name = std::string(1, direction) + std::to_string(index) + "_";
++    for (const unsigned char c : label) {
++      const bool alphanumeric = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
++                                || (c >= '0' && c <= '9');
++      name += alphanumeric ? static_cast<char>(c) : '_';
++    }
++    return name + "_" + std::to_string(bit);
++  }
++
++  const Graph& graph_;
++  std::vector<std::pair<AigLit, AigLit>> nodes_{{0, 0}};
++  std::vector<AigLit> net_literals_;
++  std::vector<AigBoundary> inputs_;
++  std::vector<AigBoundary> outputs_;
++  std::unordered_map<const Instance*, BoundaryOffsets> offsets_;
++  size_t first_and_ = 0;
++  static constexpr AigLit missing = std::numeric_limits<AigLit>::max();
++};
++
++class OutputFile
++{
++ public:
++  explicit OutputFile(const std::string& path) : path_(path)
++  {
++    file_ = std::fopen(path.c_str(), "wbx");
++    if (!file_) {
++      throw std::runtime_error("AIG export: cannot create fresh output file");
++    }
++  }
++  ~OutputFile()
++  {
++    if (file_) {
++      std::fclose(file_);
++    }
++    if (!complete_) {
++      std::remove(path_.c_str());
++    }
++  }
++  void write(const std::string& text)
++  {
++    if (std::fwrite(text.data(), 1, text.size(), file_) != text.size()) {
++      throw std::runtime_error("AIG export: write failed");
++    }
++  }
++  void flush()
++  {
++    if (std::fflush(file_) || std::ferror(file_)) {
++      throw std::runtime_error("AIG export: flush failed");
++    }
++  }
++  void finish() { complete_ = true; }
++ private:
++  std::string path_;
++  std::FILE* file_ = nullptr;
++  bool complete_ = false;
++};
++
++class AigerWriter
++{
++ public:
++  explicit AigerWriter(const ReadOnlyAig& view) : view_(view) {}
++
++  void write(OutputFile& aig) const
++  {
++    aig.write("aig " + std::to_string(view_.nodes().size() - 1) + " "
++              + std::to_string(view_.inputs().size()) + " 0 "
++              + std::to_string(view_.outputs().size()) + " "
++              + std::to_string(view_.nodes().size() - view_.firstAnd()) + "\n");
++    for (const auto& output : view_.outputs()) {
++      aig.write(std::to_string(output.literal) + "\n");
++    }
++    for (size_t id = view_.firstAnd(); id < view_.nodes().size(); ++id) {
++      writeDelta(aig, 2 * id - view_.nodes()[id].first);
++      writeDelta(aig, view_.nodes()[id].first - view_.nodes()[id].second);
++    }
++    writeSymbols(aig, 'i', view_.inputs());
++    writeSymbols(aig, 'o', view_.outputs());
++  }
++
++ private:
++  static void writeDelta(OutputFile& file, uint64_t value)
++  {
++    std::string bytes;
++    while (value > 127) {
++      bytes += static_cast<char>((value & 127) | 128);
++      value >>= 7;
++    }
++    bytes += static_cast<char>(value);
++    file.write(bytes);
++  }
++
++  static void writeSymbols(OutputFile& file,
++                           char direction,
++                           const std::vector<AigBoundary>& boundaries)
++  {
++    for (size_t index = 0; index < boundaries.size(); ++index) {
++      file.write(std::string(1, direction) + std::to_string(index) + " "
++                 + boundaries[index].name + "\n");
++    }
++  }
++
++  const ReadOnlyAig& view_;
++};
++
++class BoundaryWriter
++{
++ public:
++  explicit BoundaryWriter(const ReadOnlyAig& view) : view_(view) {}
++
++  void write(OutputFile& file) const
++  {
++    json::array unused;
++    json::object ports;
++    json::array cells;
++    view_.graph().forEachInstance([&](const Instance* inst) {
++      if (!inst->is<Input>() && !inst->is<Output>() && !inst->is<Dff>()
++          && !inst->is<Other>()) {
++        return;
++      }
++      auto offsets = view_.offsets(inst);
++      if (const auto* input = inst->try_as<Input>()) {
++        addBoundaryPort(
++            ports,
++            input->name(),
++            true,
++            offsets.inputs.take(view_.inputs(), input->outputWidth()));
++      } else if (const auto* output = inst->try_as<Output>()) {
++        addBoundaryPort(
++            ports,
++            output->name(),
++            false,
++            offsets.outputs.take(view_.outputs(), output->value().width()));
++      } else if (const auto* dff = inst->try_as<Dff>()) {
++        cells.emplace_back(dffBoundary(*dff, offsets, unused));
++      } else if (const auto* other = inst->try_as<Other>()) {
++        addOtherBoundary(cells, *other, offsets);
++      }
++      if (offsets.inputs.begin != offsets.inputs.end
++          || offsets.outputs.begin != offsets.outputs.end) {
++        throw std::runtime_error("AIG boundary: unconnected symbol");
++      }
++    });
++    json::array port_order;
++    std::unordered_set<std::string_view> declared;
++    for (const auto& name : view_.graph().portOrder()) {
++      if (ports.if_contains(name) && declared.insert(name).second) {
++        port_order.emplace_back(name);
++      }
++    }
++    for (const auto& entry : ports) {
++      const auto key = entry.key();
++      if (!declared.contains(std::string_view(key.data(), key.size()))) {
++        port_order.emplace_back(key);
++      }
++    }
++    json::object boundary{{"top", view_.graph().name()},
++                          {"ports", std::move(ports)},
++                          {"port_order", std::move(port_order)},
++                          {"cells", std::move(cells)}};
++    if (!unused.empty()) {
++      boundary["unused_outputs"] = std::move(unused);
++    }
++    file.write(json::serialize(boundary) + "\n");
++  }
++
++ private:
++  static json::object boundaryPin(const bool input, json::array bits)
++  {
++    return {{"direction", input ? "input" : "output"},
++            {"bits", std::move(bits)}};
++  }
++
++  void addBoundaryPort(json::object& ports,
++                       const std::string& name,
++                       bool input,
++                       json::array bits) const
++  {
++    const auto width = bits.size();
++    auto port = boundaryPin(input, std::move(bits));
++    const auto& declarations = view_.graph().portDeclarations();
++    const auto declaration = declarations.find(name);
++    if (declaration != declarations.end()) {
++      port["left"] = declaration->second.left;
++      port["right"] = declaration->second.right;
++      port["signed"] = declaration->second.is_signed;
++    } else {
++      port["left"] = width > 0 ? width - 1 : 0;
++      port["right"] = 0;
++    }
++    if (!ports.emplace(name, std::move(port)).second) {
++      throw std::runtime_error("AIG boundary: unsupported bidirectional port "
++                               + name);
++    }
++  }
++
++  json::object dffBoundary(const Dff& dff,
++                           BoundaryOffsets& offsets,
++                           json::array& unused) const
++  {
++    if (!dff.reset().isAlways(false)) {
++      throw std::runtime_error(
++          "AIG boundary: unsupported synchronous reset on Dff "
++          + std::to_string(dff.baseIndex()));
++    }
++
++    const auto width = dff.outputWidth();
++    json::object pins{
++        {"D", boundaryPin(true, offsets.outputs.take(view_.outputs(), width))},
++        {"Q", boundaryPin(false, offsets.inputs.take(view_.inputs(), width))},
++        {"CLK", boundaryPin(true, offsets.outputs.take(view_.outputs(), 1))}};
++    json::object parameters{{"WIDTH", std::bitset<32>(width).to_string()},
++                            {"CLK_POLARITY", "1"}};
++    const bool clear = !dff.clear().isAlways(false);
++    const bool enable = !dff.enable().isAlways(true);
++    const auto control = [&](const char* pin) {
++      auto bits = offsets.outputs.take(view_.outputs(), 1);
++      if (pin) {
++        pins[pin] = boundaryPin(true, std::move(bits));
++      } else {
++        unused.emplace_back(std::move(bits.front()));
++      }
++    };
++    control(clear ? "ARST" : nullptr);
++    control(nullptr);
++    control(enable ? "EN" : nullptr);
++    if (clear) {
++      parameters["ARST_POLARITY"] = "1";
++      const auto& clear_value = dff.clearValue();
++      std::string value;
++      value.reserve(clear_value.width());
++      for (uint32_t bit = clear_value.width(); bit > 0; --bit) {
++        value += clear_value[bit - 1] == Trit::One ? '1' : '0';
++      }
++      parameters["ARST_VALUE"] = std::move(value);
++    }
++    if (enable) {
++      parameters["EN_POLARITY"] = "1";
++    }
++    return {
++        {"kind", "sequential"},
++        {"type",
++         clear ? (enable ? "$adffe" : "$adff") : (enable ? "$dffe" : "$dff")},
++        {"pins", std::move(pins)},
++        {"parameters", std::move(parameters)}};
++  }
++
++  static void addBenchLatchBoundary(json::array& cells,
++                                    const Other& cell,
++                                    const json::object& ports)
++  {
++    const auto width = cell.outputWidth();
++    const auto pinBits
++        = [&](const char* name, const char* direction) -> const json::array& {
++      const auto* pin = ports.if_contains(name);
++      if (!pin || pin->at("direction") != direction) {
++        throw std::runtime_error("AIG boundary: invalid latch pin "
++                                 + std::string(name));
++      }
++      return pin->at("bits").as_array();
++    };
++    const auto& clock = pinBits("clk_i", "input");
++    const auto& data = pinBits("d_i", "input");
++    const auto& q = pinBits("q_o", "output");
++    if (ports.size() != 3 || width == 0 || data.size() != width
++        || q.size() != width || clock.size() != 1) {
++      throw std::runtime_error("AIG boundary: unsupported latch ports on "
++                               + cell.cellType());
++    }
++    const char* type
++        = cell.cellType() == "bench_latch_low" ? "$_DLATCH_N_" : "$_DLATCH_P_";
++    for (uint32_t bit = 0; bit < width; ++bit) {
++      json::object pins{{"D", boundaryPin(true, json::array{data[bit]})},
++                        {"Q", boundaryPin(false, json::array{q[bit]})},
++                        {"E", boundaryPin(true, clock)}};
++      cells.emplace_back(json::object{
++          {"kind", "sequential"}, {"type", type}, {"pins", std::move(pins)}});
++    }
++  }
++
++  void addOtherBoundary(json::array& cells,
++                        const Other& cell,
++                        BoundaryOffsets& offsets) const
++  {
++    json::object pins;
++    for (const auto& port : cell.ports()) {
++      const bool input = port.direction == Other::Port::kInput;
++      auto bits = input ? offsets.outputs.take(view_.outputs(), port.width)
++                        : offsets.inputs.take(view_.inputs(), port.width);
++      if (!pins.emplace(port.name, boundaryPin(input, std::move(bits)))
++               .second) {
++        throw std::runtime_error("AIG boundary: duplicate port " + port.name);
++      }
++    }
++    const auto& type = cell.cellType();
++    if (type == "bench_latch_low" || type == "bench_latch_high") {
++      addBenchLatchBoundary(cells, cell, pins);
++      return;
++    }
++    cells.emplace_back(json::object{
++        {"kind", "opaque"}, {"type", type}, {"pins", std::move(pins)}});
++  }
++
++  const ReadOnlyAig& view_;
++};
++}
++
++void Synthesis::writeAig(const std::string& aig_path,
++                         const std::string& boundary_path) const
++{
++  namespace fs = std::filesystem;
++  if (!graph_ || aig_path.empty() || boundary_path.empty()) {
++    throw std::runtime_error("AIG export: graph and both output paths are required");
++  }
++  if (fs::weakly_canonical(fs::absolute(aig_path))
++      == fs::weakly_canonical(fs::absolute(boundary_path))) {
++    throw std::runtime_error("AIG export: graph and boundary require distinct output paths");
++  }
++
++  const ReadOnlyAig view(*graph_);
++  OutputFile aig(aig_path);
++  OutputFile boundary(boundary_path);
++  BoundaryWriter(view).write(boundary);
++  AigerWriter(view).write(aig);
++  aig.flush();
++  boundary.flush();
++  aig.finish();
++  boundary.finish();
++}
++
++}
+diff --git a/openroad/syn/src/synthesis.i b/openroad/syn/src/synthesis.i
+index e7b080e..40bf605 100644
+--- a/openroad/syn/src/synthesis.i
++++ b/openroad/syn/src/synthesis.i
+@@ -73,6 +73,13 @@ stats_cmd()
+   synthesis->stats();
+ }
+ 
++void
++write_aig_cmd(const char* aig_path, const char* boundary_path)
++{
++  syn::Synthesis* synthesis = ord::OpenRoad::openRoad()->getSynthesis();
++  synthesis->writeAig(aig_path, boundary_path);
++}
++
+ void
+ memory_usage_cmd()
+ {
+diff --git a/openroad/syn/src/synthesis.tcl b/openroad/syn/src/synthesis.tcl
+index 2e774b1..2cdf99b 100644
+--- a/openroad/syn/src/synthesis.tcl
++++ b/openroad/syn/src/synthesis.tcl
+@@ -144,6 +144,10 @@ proc stats { } {
+   stats_cmd
+ }
+ 
++proc write_aig {aig_path boundary_path} {
++  write_aig_cmd $aig_path $boundary_path
++}
++
+ proc memory_usage { } {
+   memory_usage_cmd
+ }

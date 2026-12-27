@@ -1,0 +1,16 @@
+--- a/src/rtl/tc_clk.sv
++++ b/src/rtl/tc_clk.sv
+@@ -44,9 +44,13 @@
+ 
+   logic clk_en;
+   /* verilator lint_off COMBDLY */
++`ifdef PULP_BENCHMARK_SYN
++  bench_latch_low i_gate_latch (.clk_i, .d_i(en_i | test_en_i), .q_o(clk_en));
++`else
+   always_latch begin
+     if (clk_i == 1'b0) clk_en <= en_i | test_en_i;
+   end
++`endif
+   /* verilator lint_on COMBDLY */
+ 
+   assign clk_o = clk_i & clk_en;

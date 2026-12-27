@@ -103,7 +103,6 @@ def stub_ram_model(path):
     lines = [
         "// Modified by the PULP benchmark suite.",
         original_header.rstrip(),
-        "(* black_box, syn_black_box = 1 *)",
         "module {} (".format(target),
     ]
     for index, port in enumerate(header_ports):

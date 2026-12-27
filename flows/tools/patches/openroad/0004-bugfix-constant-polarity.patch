@@ -1,0 +1,18 @@
+--- a/openroad/syn/src/flow/combinational_mapper_npn.cc
++++ b/openroad/syn/src/flow/combinational_mapper_npn.cc
+@@ -55,6 +55,7 @@
+   npn = NPN{};
+ 
+   if (!ninputs) {
++    npn.output_complement = (m & 1) != 0;
+     return 0;
+   }
+ 
+@@ -148,6 +149,7 @@
+   NPN npn = {};
+ 
+   if (!ninputs) {
++    npn.output_complement = (m & 1) != 0;
+     cb(0, npn);
+     return;
+   }
