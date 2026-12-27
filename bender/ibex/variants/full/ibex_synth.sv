@@ -93,6 +93,7 @@ module ibex_synth
 );
 
   ibex_top #(
+    .BaseIsa(ibex_pkg::BaseIsaRV32I),
     .PMPEnable(PMPEnable),
     .PMPGranularity(PMPGranularity),
     .PMPNumRegions(PMPNumRegions),
@@ -127,8 +128,12 @@ module ibex_synth
     .ram_cfg_icache_tag_o(outputs_o.ram_cfg_icache_tag_o),
     .ram_cfg_icache_data_i,
     .ram_cfg_icache_data_o(outputs_o.ram_cfg_icache_data_o),
+    .cheriot_enable_i(ibex_pkg::IbexMuBiOff),
+    .cheriot_enable_shadow_i(ibex_pkg::IbexMuBiOff),
+    .cheriot_enable_cmp_i(ibex_pkg::IbexMuBiOff),
     .hart_id_i,
     .boot_addr_i,
+    .trvk_heap_base_addr_i('0),
     .instr_req_o(outputs_o.instr_req_o),
     .instr_gnt_i(inputs_i.instr_gnt_i),
     .instr_rvalid_i(inputs_i.instr_rvalid_i),
@@ -144,9 +149,18 @@ module ibex_synth
     .data_addr_o(outputs_o.data_addr_o),
     .data_wdata_o(outputs_o.data_wdata_o),
     .data_wdata_intg_o(outputs_o.data_wdata_intg_o),
+    .data_tag_o(),
     .data_rdata_i(inputs_i.data_rdata_i),
     .data_rdata_intg_i(inputs_i.data_rdata_intg_i),
+    .data_tag_i(ibex_pkg::IbexMuBiOff),
     .data_err_i(inputs_i.data_err_i),
+    .trvk_revbm_req_o(),
+    .trvk_revbm_gnt_i(1'b0),
+    .trvk_revbm_rvalid_i(1'b0),
+    .trvk_revbm_addr_o(),
+    .trvk_revbm_rdata_i('0),
+    .trvk_revbm_rdata_intg_i('0),
+    .trvk_revbm_err_i(1'b0),
     .irq_software_i,
     .irq_timer_i,
     .irq_external_i,
@@ -174,7 +188,9 @@ module ibex_synth
     .data_wdata_shadow_o(outputs_o.data_wdata_shadow_o),
     .data_wdata_intg_shadow_o(outputs_o.data_wdata_intg_shadow_o),
     .instr_req_shadow_o(outputs_o.instr_req_shadow_o),
-    .instr_addr_shadow_o(outputs_o.instr_addr_shadow_o)
+    .instr_addr_shadow_o(outputs_o.instr_addr_shadow_o),
+    .trvk_revbm_req_shadow_o(),
+    .trvk_revbm_addr_shadow_o()
   );
 
 endmodule

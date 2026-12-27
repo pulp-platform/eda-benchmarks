@@ -30,6 +30,7 @@ sources:
       - "main/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_dec.sv"
       - "main/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_enc.sv"
       - "main/rtl/ibex_pkg.sv"
+      - "main/rtl/ibex_cheriot_pkg.sv"
       - "main/rtl/ibex_alu.sv"
       - "main/rtl/ibex_branch_predict.sv"
       - "main/rtl/ibex_compressed_decoder.sv"
@@ -74,6 +75,7 @@ sources:
       - main/vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_scr.sv
       - main/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_ram_2p_pkg.sv
       - main/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_ram_2p.sv
+      - main/rtl/ibex_cheriot_ex.sv
       - main/rtl/ibex_tracer_pkg.sv
       - main/rtl/ibex_tracer.sv
       - main/rtl/ibex_top_tracing.sv
