@@ -3,6 +3,7 @@
 
 import json
 from pathlib import Path
+import re
 import sys
 
 
@@ -26,7 +27,8 @@ def write_macro_views(macros):
             f'bit_width : {width}; bit_from : {width - 1}; bit_to : 0; downto : true; }}'
         )
 
-    for cell, data in macros.items():
+    for master, data in macros.items():
+        cell = re.sub(r'(?<!\\)([\[\]])', r'\\\1', master)
         ports = data['ports']
         clocks = {name for name, direction, width in ports
                   if direction == 'input' and width == 1 and name in ('clk_i', 'CLK', 'CLK_R', 'CLK_W')}
