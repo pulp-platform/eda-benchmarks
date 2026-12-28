@@ -52,20 +52,20 @@ index 05ff663..0a99c5c 100644
    virtual void postReadDef(odb::dbBlock* block) = 0;
    virtual void postReadFloorplanDef(odb::dbBlock*) {}
 diff --git a/openroad/odb/src/db/dbMaster.cpp b/openroad/odb/src/db/dbMaster.cpp
-index 8ff60d1..77f194d 100644
+index ccb9492..41bcbe2 100644
 --- a/openroad/odb/src/db/dbMaster.cpp
 +++ b/openroad/odb/src/db/dbMaster.cpp
-@@ -695,4 +695,24 @@ int dbMaster::getMasterId()
+@@ -692,4 +692,24 @@ int dbMaster::getMasterId() const
  }
  
 +bool dbMaster::rename(const char* name)
 +{
-+  auto* lib = (_dbLib*) getLib();
++  auto* lib = impl(getLib());
 +  if (name == nullptr || *name == '\0' || lib->master_hash_.hasMember(name)) {
 +    return false;
 +  }
 +
-+  auto* master = (_dbMaster*) this;
++  auto* master = impl(this);
 +  char* new_name = safe_strdup(name);
 +  lib->master_hash_.remove(master);
 +  free(master->name_);
@@ -78,5 +78,5 @@ index 8ff60d1..77f194d 100644
 +  return true;
 +}
 +
- dbMaster* dbMaster::create(dbLib* lib_, const char* name_)
+ dbMaster* dbMaster::create(dbLib* lib, const char* name)
  {

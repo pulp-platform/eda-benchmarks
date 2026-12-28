@@ -1,9 +1,8 @@
 diff --git a/MODULE.bazel b/MODULE.bazel
-index cc208d596d..43a65c2004 100644
+index 152cb09..40c80f3 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -176,6 +176,11 @@ bazel_dep(name = "spdlog", version = "1.17.0")
- # sv-elab: the SystemVerilog frontend whose sources src/syn/src/elab
+@@ -173,4 +173,9 @@ bazel_dep(name = "spdlog", version = "1.17.0")
  # compiles
  bazel_dep(name = "sv-elab", version = "2026-11-24")
 +single_version_override(
@@ -11,9 +10,8 @@ index cc208d596d..43a65c2004 100644
 +    patch_strip = 1,
 +    patches = ["//bazel/sv-elab-patches:0001-parallel-unique-cases.patch"],
 +)
- bazel_dep(name = "tcl_lang", version = "9.0.2.bcr.2")
- bazel_dep(name = "tcmalloc", version = "0.0.0-20250927-12f2552")
- bazel_dep(name = "yaml-cpp", version = "0.9.0")
+ bazel_dep(name = "tcl_lang", version = "9.0.4.bcr.1")
+ single_version_override(
 diff --git a/bazel/sv-elab-patches/0001-parallel-unique-cases.patch b/bazel/sv-elab-patches/0001-parallel-unique-cases.patch
 new file mode 100644
 index 0000000000..0446d3b132

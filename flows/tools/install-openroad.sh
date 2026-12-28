@@ -5,9 +5,25 @@
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-revision=4aac927ba450a5163d02dab33924e9db396c1d1f
+revision=5fdd3182fe927db38d80aaf82111b47540d912a9
 repository=https://github.com/The-OpenROAD-Project/OpenROAD.git
-usage="Usage: $0 [installation-directory]"
+usage="Usage: $0 [installation-directory | --name | --check installation-directory]"
+
+recipe_key() {
+  (
+    cd "$here"
+    sha256sum install-openroad.sh patches/openroad/*.patch patches/openroad/LICENSE.Yosys
+  ) | sha256sum | cut -d' ' -f1
+}
+
+case ${1:-} in
+  --name) printf 'openroad-%s\n' "$(recipe_key | cut -c1-12)"; exit 0 ;;
+  --check)
+    install_dir=${2:?Pass the installation directory}
+    [[ -x $install_dir/bin/openroad && -f $install_dir/.setup-key ]] &&
+      [[ $(<"$install_dir/.setup-key") == "$(recipe_key)" ]] || exit 1
+    exit 0 ;;
+esac
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   printf '%s\n' "$usage"
@@ -44,11 +60,36 @@ patches=("$here"/patches/openroad/*.patch)
     --host_jvm_args=-XX:+PerfDisableSharedMem \
     --output_user_root="$build_dir/bazel" build --config=release --//:platform=cli \
     --repo_env=RULES_PYTHON_PYCACHE_DIR="$build_dir/pycache" \
-    --jobs="${JOBS:-1}" --remote_cache= \
+    --jobs="${JOBS:-1}" --remote_cache= --experimental_remote_downloader= \
     --disk_cache="$build_dir/disk-cache" --repository_cache="$build_dir/repository" \
-    --symlink_prefix="$build_dir/bazel-" //:openroad
+    --symlink_prefix="$build_dir/bazel-" //:openroad //openroad/web:third_party_licenses
   install -D "$build_dir/bazel-bin/openroad/openroad" "$prefix/bin/openroad"
   "$prefix/bin/openroad" -version
+
+  licenses="$prefix/share/licenses/openroad"
+  mkdir -p "$licenses"
+  cp packaging/release/LICENSE.* "$here"/patches/openroad/LICENSE.Yosys "$licenses/"
+  cp LICENSE "$licenses/LICENSE.BSD-3-Clause"
+  cp openroad/sta/LICENSE "$licenses/LICENSE.GPL-3.0"
+  cp openroad/web/fonts/LICENSE "$licenses/LICENSE.DejaVu-Bitstream-Vera"
+  cp third-party/linenoise/LICENSE "$licenses/LICENSE.linenoise"
+  cp openroad/ppl/src/munkres/LICENSE "$licenses/LICENSE.munkres"
+  cp third-party/gif-h/LICENSE "$licenses/LICENSE.gif-h"
+  cp openroad/gui/resources/google_icons/LICENSE "$licenses/LICENSE.google-icons"
+  cp openroad/odb/src/def/LICENSE.TXT "$licenses/LICENSE.def-lef"
+  cp "$build_dir/bazel-bin/openroad/web/bundle/THIRD_PARTY_LICENSES.txt" "$licenses/THIRD-PARTY-LICENSES-WEB.txt"
+  render_notice() {
+    sed -e "s|@VERSION@|$revision|g" \
+        -e "s|@SOURCE_URL@|${repository%.git}/tree/$revision|g" \
+        -e 's|/usr/share/|share/|g; s|usr/bin/openroad|bin/openroad|' \
+        -e 's|, and Qt Charts (GPL-3.0-only), together with Qt Base|,|' \
+        -e 's|^GLPK (GPL-3.0-or-later), and Qt Charts (GPL-3.0-only)|and GLPK (GPL-3.0-or-later)|' \
+        -e 's|^OpenROAD includes, embeds, or statically links the following third-party$|These notices also cover GUI components omitted from the CLI. Third-party|' \
+        "packaging/release/$1.template"
+  }
+  render_notice copyright > "$licenses/copyright"
+  render_notice third-party-notices > "$licenses/THIRD-PARTY-NOTICES"
+  recipe_key > "$prefix/.setup-key"
 ) >&2
 
 printf '%s\n' "$prefix/bin/openroad"

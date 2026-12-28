@@ -1,18 +1,15 @@
 diff --git a/openroad/dbSta/src/dbNetwork.cc b/openroad/dbSta/src/dbNetwork.cc
-index 38060f6..4ae7314 100644
+index 8709fa5..a50c66e 100644
 --- a/openroad/dbSta/src/dbNetwork.cc
 +++ b/openroad/dbSta/src/dbNetwork.cc
-@@ -55,6 +55,8 @@ Recommended conclusion: use map for concrete cells. They are invariant.
- #include <map>
- #include <memory>
+@@ -57,4 +57,6 @@ Recommended conclusion: use map for concrete cells. They are invariant.
+ #include <mutex>
  #include <set>
 +#include <sstream>
 +#include <stdexcept>
  #include <string>
  #include <string_view>
- #include <unordered_set>
-@@ -1637,8 +1639,48 @@ Port* dbModulePortIterator::next()
-   return (reinterpret_cast<Port*>(ret));
+@@ -1576,6 +1578,46 @@ Port* dbModulePortIterator::next()
  }
  
 +class OrderedPortIterator : public CellPortIterator
@@ -59,7 +56,6 @@ index 38060f6..4ae7314 100644
 +  }
    if (isConcreteCell(cell) || cell == top_cell_) {
      return ConcreteNetwork::portIterator(cell);
-   }
 diff --git a/openroad/dbSta/src/dbReadVerilog.cc b/openroad/dbSta/src/dbReadVerilog.cc
 index 0e61cac..b9a47e8 100644
 --- a/openroad/dbSta/src/dbReadVerilog.cc
