@@ -1,0 +1,1 @@
+The UVM archives are unchanged copies of Accellera's [UVM 1.1d](https://www.accellera.org/images/downloads/standards/uvm/uvm-1.1d.tar.gz) and [UVM 1.2](https://www.accellera.org/images/downloads/standards/uvm/uvm-1.2.tar.gz). See `LICENSE.txt` and `NOTICE.txt` in each archive for the Apache-2.0 license and attribution notices.

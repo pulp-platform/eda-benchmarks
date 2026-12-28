@@ -24,10 +24,9 @@ mark_testbench_changes "$host/opentitan"
   'PyYAML==6.0.2' \
   'tabulate==0.9.0' \
   'mistletoe==1.4.0'
-mkdir -p "$script_dir/downloads" "$host/backend"
-archive="$script_dir/downloads/uvm-1.2.tar.gz"
-fetch_archive https://www.accellera.org/images/downloads/standards/uvm/uvm-1.2.tar.gz \
-  502a2e605ce552bfd9767803c7e99a053715b00f7a9c4c511c3fbfddfb30157c "$archive"
+mkdir -p "$host/backend"
+archive="$root/testbenches/common/tools/uvm/uvm-1.2.tar.gz"
+printf '%s  %s\n' 502a2e605ce552bfd9767803c7e99a053715b00f7a9c4c511c3fbfddfb30157c "$archive" | sha256sum -c -
 extract_archive "$archive" "$host/uvm-1.2"
 curl -fL --retry 3 \
   https://raw.githubusercontent.com/verilator/verilator/08bbef72acdc8f3ec5b27e3275e75475bc974e2b/test_regress/t/uvm/v2020_3_1/dpi/uvm_hdl_verilator.c \
