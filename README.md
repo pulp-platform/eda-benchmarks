@@ -86,7 +86,7 @@ Prepared RTL, headers, variant-specific file lists, constraints, and flow script
     verilator/<testbench>/      simulation file list and test settings
 targets.mk                      target list
 testbenches.mk                  testbench tops for exported simulation tests
-tools/install-verilator.sh      optional installer for the design’s pinned simulator
+tools/install-verilator.sh      optional installer for the design's pinned simulator
 tools/install-openroad.sh       builds OpenROAD with the Syn patches
 tools/install-spike.sh          installs the pinned Spike
 tools/build-yosys-plugins.sh    builds the Yosys plugins
@@ -257,7 +257,7 @@ git -C "$technology" fetch --depth 1 origin "$revision"
 git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
-Setup combines the header `liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 °C, 5 V). The assembled Liberty file is written to the target’s `results/yosys/` directory. Select this flow with `TECH=gf180mcu_7t`.
+Setup combines the header `liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 degrees Celsius, 5 V). The assembled Liberty file is written to the target's `results/yosys/` directory. Select this flow with `TECH=gf180mcu_7t`.
 
 </details>
 
@@ -281,7 +281,7 @@ git -C "$technology" fetch --depth 1 origin "$revision"
 git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
-Setup combines the header `liberty/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 °C, 5 V). The assembled Liberty file is written to the target’s `results/yosys/` directory. Select this flow with `TECH=gf180mcu_9t`.
+Setup combines the header `liberty/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 degrees Celsius, 5 V). The assembled Liberty file is written to the target's `results/yosys/` directory. Select this flow with `TECH=gf180mcu_9t`.
 
 </details>
 
@@ -351,7 +351,7 @@ Set `OPENROAD_COMMAND` to the path to the patched executable, which defaults to 
 
 Syn supports four arithmetic options.
 
-- `SYN_ADDER` accepts `han_carlson` (Han–Carlson, Syn's default) or `brent_kung` (Brent–Kung).
+- `SYN_ADDER` accepts `han_carlson` (Han-Carlson, Syn's default) or `brent_kung` (Brent-Kung).
 - `SYN_MULTIPLIER` accepts `wallace` (Syn's default Wallace tree), `yosys` (Yosys-style lowering), or `booth` (Booth encoding).
 - `SYN_RCA_THRESHOLD` sets the maximum adder width that uses ripple carry. It defaults to `4`. Set it to `0` to disable the width-based cutoff.
 - `FUSEMACC` enables word-level multiply-accumulate fusion by default (`1`). Set it to `0` to disable fusion.
@@ -379,7 +379,7 @@ make aig-opt DESIGN=serial_link.default AIG_SOURCE=yosys-aig
 make aig-opt DESIGN=serial_link.default AIG_SOURCE=syn-aig
 ```
 
-The ABC path can be specified by `ABC_COMMAND` (default `yosys-abc`). The target optimizes each AIG in `results/<AIG_SOURCE>/` using `resyn → LMS → if -K 6 → mfs2 → strash → resyn → LMS → resyn2 → LMS → resyn2rs`. Each LMS step runs `if -y -K 6` using the precomputed AIG database `tools/abc_db/lazy_man_synth_library.aig`. Set `AIG_OUTPUT` to name the output subdirectory. It defaults to `AIG_SOURCE`. The target writes the optimized AIGs, unchanged JSON files, and `modules.txt` to `results/aig-opt/<output>/`, the ABC transcript to `logs/aig-opt/<output>.log`, and the formatted report to `reports/aig-opt/<output>/`.
+The ABC path can be specified by `ABC_COMMAND` (default `yosys-abc`). The target optimizes each AIG in `results/<AIG_SOURCE>/` by running `resyn`, LMS, `if -K 6`, `mfs2`, `strash`, `resyn`, LMS, `resyn2`, LMS, and `resyn2rs` in that order. Each LMS step runs `if -y -K 6` using the precomputed AIG database `tools/abc_db/lazy_man_synth_library.aig`. Set `AIG_OUTPUT` to name the output subdirectory. It defaults to `AIG_SOURCE`. The target writes the optimized AIGs, unchanged JSON files, and `modules.txt` to `results/aig-opt/<output>/`, the ABC transcript to `logs/aig-opt/<output>.log`, and the formatted report to `reports/aig-opt/<output>/`.
 
 #### Map an exported AIG
 
@@ -420,7 +420,7 @@ Some designs require a specific version of Verilator to simulate correctly as sh
 | ITA, Ibex, Serial Link             | ea338be9 (5.052)                 |
 | CVFPU, SPI Host                    | 08bbef72 (5.053 development)     |
 
-Expose the Spike installation’s `riscv-riscv`, `riscv-disasm`, and `riscv-fdt` pkg-config files before building:
+Expose the Spike installation's `riscv-riscv`, `riscv-disasm`, and `riscv-fdt` pkg-config files before building:
 
 ```sh
 export PKG_CONFIG_PATH="/path/to/spike/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
@@ -443,7 +443,7 @@ bash tools/install-spike.sh [<installation-directory>]
 
 ## Simulation
 
-Simulation runs top-level testbenches with RTL designs and upstream behavioral memory models. Set `VERILATOR_COMMAND` explicitly to a Verilator version appropriate for the selected design. This may be a source-installed `verilator` or the Python package’s `verilator-cli`:
+Simulation runs top-level testbenches with RTL designs and upstream behavioral memory models. Set `VERILATOR_COMMAND` explicitly to a Verilator version appropriate for the selected design. This may be a source-installed `verilator` or the Python package's `verilator-cli`:
 
 ```sh
 make verilator DESIGN=ibex.minimal TEST=ibex_simple_system_tb VERILATOR_COMMAND=/path/to/verilator
@@ -513,7 +513,7 @@ The package runs Hello World and interrupt/memory-stall programs. FP and hardwar
 
 #### CVA6
 
-The package runs 220 programs from four upstream legacy CI lists using the programs’ checks. Spike trace comparison is excluded. The UVM regression is excluded because the tested Verilator versions cannot compile parts of its coverage code.
+The package runs 220 programs from four upstream legacy CI lists using the programs' checks. Spike trace comparison is excluded. The UVM regression is excluded because the tested Verilator versions cannot compile parts of its coverage code.
 
 #### CVFPU
 
@@ -565,7 +565,7 @@ The package runs all 155 programs from the three upstream CTest suites. The ille
 
 The package runs eleven dedicated upstream sequences, each with two seeds, against the PULP synthesis wrapper. Tests for passthrough, alerts, and TileLink integrity are excluded because those interfaces are absent from the PULP integration. Functional coverage is disabled.
 
-OpenTitan’s verification environment is adapted to the PULP register bus using `tlul_adapter_reg`, with register and agent configuration for three chip selects. Compatibility patches work around Verilator’s inherited weighted constraints and high-impedance writes through virtual interfaces, using per-lane output enables for the latter.
+OpenTitan's verification environment is adapted to the PULP register bus using `tlul_adapter_reg`, with register and agent configuration for three chip selects. Compatibility patches work around Verilator's inherited weighted constraints and high-impedance writes through virtual interfaces, using per-lane output enables for the latter.
 
 
 ## Post-synthesis simulation
