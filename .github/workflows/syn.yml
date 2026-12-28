@@ -1,0 +1,42 @@
+name: Syn
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        required: true
+        type: string
+      technology:
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      technology:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  syn:
+    name: ${{ inputs.target }} / ${{ inputs.technology }}
+    runs-on: ubuntu-24.04
+    env:
+      DESIGN: ${{ inputs.target }}
+      TECH: ${{ inputs.technology }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-benchmarks
+      - uses: ./.github/actions/install-openroad
+      - uses: ./.github/actions/prepare-technology
+      - name: Synthesize with Syn
+        run: make -C benchmarks syn INTRA_THREADS="$(nproc)"
+      - uses: ./.github/actions/upload-netlist
+        with:
+          source: syn

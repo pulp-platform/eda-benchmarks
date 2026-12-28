@@ -1,0 +1,59 @@
+name: AIG
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        required: true
+        type: string
+      technology:
+        required: true
+        type: string
+      exporter:
+        type: choice
+        options: [yosys-aig, syn-aig]
+        default: yosys-aig
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      technology:
+        required: true
+        type: string
+      exporter:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  aig:
+    name: ${{ inputs.target }} / ${{ inputs.technology }} / ${{ inputs.exporter }}
+    runs-on: ubuntu-24.04
+    env:
+      DESIGN: ${{ inputs.target }}
+      TECH: ${{ inputs.technology }}
+      EXPORTER: ${{ inputs.exporter }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-benchmarks
+      - uses: ./.github/actions/install-yosys
+      - uses: ./.github/actions/install-openroad
+        if: inputs.exporter == 'syn-aig'
+      - uses: ./.github/actions/prepare-technology
+      - name: Build Yosys plugins
+        if: inputs.exporter == 'yosys-aig'
+        run: benchmarks/tools/build-yosys-plugins.sh
+      - name: ${{ inputs.exporter }}
+        run: make -C benchmarks "$EXPORTER" INTRA_THREADS="$(nproc)"
+      - name: aig-opt/${{ inputs.exporter }}
+        run: make -C benchmarks aig-opt AIG_SOURCE="$EXPORTER"
+      - name: aig-map/aig-opt/${{ inputs.exporter }}
+        run: make -C benchmarks aig-map AIG_SOURCE="aig-opt/$EXPORTER"
+      - uses: ./.github/actions/upload-netlist
+        with:
+          source: aig-map/aig-opt/${{ inputs.exporter }}

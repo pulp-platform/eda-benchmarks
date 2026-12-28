@@ -1,0 +1,80 @@
+name: OpenROAD build
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare-openroad
+  cancel-in-progress: false
+
+jobs:
+  openroad:
+    runs-on: ubuntu-24.04
+    env:
+      BAZELISK_VERSION: v1.26.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build patched OpenROAD
+        run: |
+          curl -fL --retry 3 "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64" -o "$RUNNER_TEMP/bazelisk"
+          printf '%s  %s\n' 6539c12842ad76966f3d493e8f80d67caa84ec4a000e220d5459833c967c12bc "$RUNNER_TEMP/bazelisk" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bazelisk"
+          PATH="$RUNNER_TEMP:$PATH" JOBS="$(nproc)" flows/tools/install-openroad.sh "$RUNNER_TEMP/openroad"
+      - name: Package OpenROAD
+        run: |
+          installer=flows/tools/install-openroad.sh
+          tool=$("$installer" --name)
+          echo "TOOL=$tool" >> "$GITHUB_ENV"
+          archive="$tool-linux-x86_64.tar.gz"
+          mkdir dist
+          install="$RUNNER_TEMP/openroad"
+          src=flows/tools/build/openroad/source
+          source_archive="$tool-source.tar.gz"
+          bundle="$RUNNER_TEMP/$tool-source"
+          mkdir "$bundle"
+
+          git -C "$src" checkout-index --all --prefix="$bundle/source/"
+          git -C "$src/openroad/sta" checkout-index --all --prefix="$bundle/source/openroad/sta/"
+          cp -R --parents "$installer" flows/tools/patches/openroad \
+            LICENSE.Apache-2.0 .github/workflows/openroad-build.yml "$bundle/"
+
+          copyright="$install/share/licenses/openroad/copyright"
+          grep -q '^ Corresponding Source ' "$copyright"
+          sed -i '/^ Corresponding Source /q' "$copyright"
+          echo " See share/SOURCES.md." >> "$copyright"
+
+          upstream=$(git -C "$src" remote get-url origin)
+          cat > "$install/share/SOURCES.md" <<EOF
+          $source_archive contains patched [OpenROAD](${upstream%.git}/tree/$(git -C "$src" rev-parse HEAD)), OpenSTA,
+          and the [patches and build scripts]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/flows/tools).
+          Bazel fetches other dependencies.
+
+          Built on $(date -u -r "$install/bin/openroad" +%F) with Syn, OpenDB and sv-elab patches.
+          EOF
+          cp "$install/share/SOURCES.md" "$bundle/"
+          tar -C "$install" -I 'gzip -1' -cf "dist/$archive" .
+          tar -C "$RUNNER_TEMP" -czf "dist/$source_archive" "$tool-source"
+          (cd dist && sha256sum "$archive" > "$archive.sha256" && sha256sum "$source_archive" > "$source_archive.sha256")
+      - name: Upload OpenROAD to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$TOOL"
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [[ $draft != true ]]; then
+              echo "OpenROAD release $tag must remain a draft." >&2
+              exit 1
+            fi
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/openroad/share/SOURCES.md"
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "$TOOL" --notes-file "$RUNNER_TEMP/openroad/share/SOURCES.md"
+          fi
+          gh release upload "$tag" dist/* --clobber

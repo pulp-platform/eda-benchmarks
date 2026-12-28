@@ -1,0 +1,56 @@
+name: Download netlist
+description: Download netlist for the selected design and technology
+inputs:
+  source:
+    description: Netlist directory relative to the technology results directory
+    required: true
+  synthesis_run_id:
+    description: Workflow run containing the mapped netlist
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download and verify netlist
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        NETLIST_SOURCE: ${{ inputs.source }}
+        SYNTHESIS_RUN_ID: ${{ inputs.synthesis_run_id }}
+      run: |
+        set -euo pipefail
+        run_id=$SYNTHESIS_RUN_ID
+        [[ $run_id =~ ^[0-9]+$ ]] || { echo 'Invalid synthesis run ID' >&2; exit 2; }
+        case $NETLIST_SOURCE in
+          yosys|syn|aig-map/aig-opt/yosys-aig|aig-map/aig-opt/syn-aig) ;;
+          *) echo "Unknown netlist source: $NETLIST_SOURCE" >&2; exit 2 ;;
+        esac
+
+        tag="synthesis-ci-$run_id"
+        slug=${NETLIST_SOURCE//\//-}
+        archive="netlist-$DESIGN-$TECH-$slug.tar.gz"
+        result="${DESIGN%.*}/variants/${DESIGN#*.}/$TECH/results/$NETLIST_SOURCE"
+        work=$(mktemp -d)
+        trap 'rm -rf -- "$work"' EXIT
+
+        [[ $(gh release view "$tag" --json isDraft --jq '.isDraft') == true ]] || {
+          echo "Expected draft release $tag." >&2
+          exit 1
+        }
+        gh release download "$tag" --pattern "$archive" --dir "$work"
+        expected=$(tar -xOzf "$work/$archive" package.sha256)
+        actual=$(sha256sum "$BENCHMARK_ARCHIVE" | cut -d' ' -f1)
+        [[ $expected == "$actual" ]] || {
+          echo "Package differs from synthesis run $run_id. Rebuild the netlist." >&2
+          exit 1
+        }
+        tar -xzf "$work/$archive" -C benchmarks "$result"
+
+        dir="benchmarks/$result"
+        [[ -s $dir/filelist.f ]] || { echo "Missing filelist.f for $archive" >&2; exit 1; }
+        while IFS= read -r file; do
+          [[ $file == *.v && $file != */* && -s $dir/$file ]] || {
+            echo "Invalid or missing netlist file: $file" >&2
+            exit 1
+          }
+        done < "$dir/filelist.f"

@@ -64,7 +64,8 @@ patches=("$here"/patches/openroad/*.patch)
     --disk_cache="$build_dir/disk-cache" --repository_cache="$build_dir/repository" \
     --symlink_prefix="$build_dir/bazel-" //:openroad //openroad/web:third_party_licenses
   install -D "$build_dir/bazel-bin/openroad/openroad" "$prefix/bin/openroad"
-  "$prefix/bin/openroad" -version
+  version=$("$prefix/bin/openroad" -version | awk 'NR == 1 {print $1}')
+  printf '%s\n' "$version"
 
   licenses="$prefix/share/licenses/openroad"
   mkdir -p "$licenses"
@@ -79,7 +80,7 @@ patches=("$here"/patches/openroad/*.patch)
   cp openroad/odb/src/def/LICENSE.TXT "$licenses/LICENSE.def-lef"
   cp "$build_dir/bazel-bin/openroad/web/bundle/THIRD_PARTY_LICENSES.txt" "$licenses/THIRD-PARTY-LICENSES-WEB.txt"
   render_notice() {
-    sed -e "s|@VERSION@|$revision|g" \
+    sed -e "s|@VERSION@|$version|g" \
         -e "s|@SOURCE_URL@|${repository%.git}/tree/$revision|g" \
         -e 's|/usr/share/|share/|g; s|usr/bin/openroad|bin/openroad|' \
         -e 's|, and Qt Charts (GPL-3.0-only), together with Qt Base|,|' \

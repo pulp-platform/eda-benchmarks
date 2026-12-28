@@ -1,0 +1,20 @@
+name: Prepare technology
+description: Restore or install the selected package technology
+runs:
+  using: composite
+  steps:
+    - name: Cache pinned library
+      id: library
+      uses: actions/cache@v4
+      with:
+        path: benchmarks/technologies/${{ env.TECH }}/technology
+        key: technology-${{ runner.os }}-${{ env.TECH }}-${{ hashFiles(format('benchmarks/technologies/{0}/setup.sh', env.TECH)) }}
+    - name: Prepare pinned library
+      if: steps.library.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        if [[ $TECH == asap7 ]] && ! command -v 7z >/dev/null; then
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends p7zip-full
+        fi
+        bash "benchmarks/technologies/$TECH/setup.sh"

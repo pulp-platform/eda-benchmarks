@@ -1,0 +1,53 @@
+name: Upload netlist to CI synthesis draft
+description: Upload netlist to CI synthesis draft for the selected design and technology
+inputs:
+  source:
+    description: Netlist directory relative to the technology results directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Upload netlist to CI synthesis draft
+      id: netlist
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        NETLIST_SOURCE: ${{ inputs.source }}
+      run: |
+        set -euo pipefail
+        run_id=$GITHUB_RUN_ID
+        case $NETLIST_SOURCE in
+          yosys|syn|aig-map/aig-opt/yosys-aig|aig-map/aig-opt/syn-aig) ;;
+          *) echo "Unknown netlist source: $NETLIST_SOURCE" >&2; exit 2 ;;
+        esac
+
+        tag="synthesis-ci-$run_id"
+        slug=${NETLIST_SOURCE//\//-}
+        archive="netlist-$DESIGN-$TECH-$slug.tar.gz"
+        result="${DESIGN%.*}/variants/${DESIGN#*.}/$TECH/results/$NETLIST_SOURCE"
+        work=$(mktemp -d)
+        trap 'rm -rf -- "$work"' EXIT
+
+        dir="benchmarks/$result"
+        [[ -s $dir/filelist.f ]] || { echo "Missing filelist.f for $archive" >&2; exit 1; }
+        while IFS= read -r file; do
+          [[ $file == *.v && $file != */* && -s $dir/$file ]] || {
+            echo "Invalid or missing netlist file: $file" >&2
+            exit 1
+          }
+        done < "$dir/filelist.f"
+        sha256sum "$BENCHMARK_ARCHIVE" | cut -d' ' -f1 > "$work/package.sha256"
+        tar -czf "$work/$archive" -C "$work" package.sha256 -C "$PWD/benchmarks" "$result"
+
+        if ! gh release view "$tag" --json isDraft >/dev/null 2>&1; then
+          gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            --title "CI synthesis $run_id" --notes "Mapped netlists for this workflow run." ||
+            gh release view "$tag" --json isDraft >/dev/null
+        fi
+
+        [[ $(gh release view "$tag" --json isDraft --jq '.isDraft') == true ]] || {
+          echo "Expected draft release $tag." >&2
+          exit 1
+        }
+        gh release upload "$tag" "$work/$archive" --clobber

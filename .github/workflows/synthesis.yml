@@ -1,0 +1,67 @@
+name: Synthesis
+
+on:
+  workflow_dispatch:
+    inputs:
+      yosys:
+        type: boolean
+        default: false
+      syn:
+        type: boolean
+        default: false
+      yosys_aig:
+        type: boolean
+        default: false
+      syn_aig:
+        type: boolean
+        default: false
+      repair_netlist:
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      yosys:
+        type: boolean
+        default: false
+      syn:
+        type: boolean
+        default: false
+      yosys_aig:
+        type: boolean
+        default: false
+      syn_aig:
+        type: boolean
+        default: false
+      repair_netlist:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  target:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - ibex.minimal
+          - ibex.full
+          - spi_host.default
+          - serial_link.default
+          - cv32e40p.default
+          - cvfpu.fp32_fma
+          - cvfpu.full
+          - cva6.default
+          - opope.default
+          - pulp_c910.default
+          - ita.default
+    uses: ./.github/workflows/synthesis-target.yml
+    with:
+      target: ${{ matrix.target }}
+      yosys: ${{ inputs.yosys }}
+      syn: ${{ inputs.syn }}
+      yosys_aig: ${{ inputs.yosys_aig }}
+      syn_aig: ${{ inputs.syn_aig }}
+      repair_netlist: ${{ inputs.repair_netlist }}

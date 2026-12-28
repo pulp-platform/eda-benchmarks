@@ -1,0 +1,108 @@
+name: Synthesis target
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        required: true
+        type: string
+      yosys:
+        type: boolean
+        default: false
+      syn:
+        type: boolean
+        default: false
+      yosys_aig:
+        type: boolean
+        default: false
+      syn_aig:
+        type: boolean
+        default: false
+      repair_netlist:
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      yosys:
+        type: boolean
+        default: false
+      syn:
+        type: boolean
+        default: false
+      yosys_aig:
+        type: boolean
+        default: false
+      syn_aig:
+        type: boolean
+        default: false
+      repair_netlist:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  yosys:
+    if: inputs.yosys
+    uses: ./.github/workflows/yosys.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+  yosys_other_technologies:
+    if: inputs.yosys
+    strategy:
+      fail-fast: false
+      matrix:
+        technology: [gf180mcu_7t, gf180mcu_9t, c4m-ihpsg13g2]
+    uses: ./.github/workflows/yosys.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: ${{ matrix.technology }}
+  syn:
+    if: inputs.syn
+    uses: ./.github/workflows/syn.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+  yosys_aig:
+    if: inputs.yosys_aig
+    uses: ./.github/workflows/aig.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+      exporter: yosys-aig
+  syn_aig:
+    if: inputs.syn_aig
+    uses: ./.github/workflows/aig.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+      exporter: syn-aig
+  repair_yosys:
+    needs: yosys
+    if: inputs.repair_netlist
+    uses: ./.github/workflows/repair-netlist.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+      source: yosys
+  repair_syn:
+    needs: syn
+    if: inputs.repair_netlist
+    uses: ./.github/workflows/repair-netlist.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+      source: syn
+  repair_yosys_aig:
+    needs: yosys_aig
+    if: inputs.repair_netlist
+    uses: ./.github/workflows/repair-netlist.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+      source: aig-map/aig-opt/yosys-aig

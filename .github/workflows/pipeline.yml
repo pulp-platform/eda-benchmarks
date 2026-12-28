@@ -8,12 +8,32 @@ on:
         type: choice
         options: [none, all, ara-gcc, ara-llvm, mempool-gcc, pulp-gcc, pulp-gcc-rv32imc, spatz-llvm]
         default: none
+      build_openroad:
+        description: Build OpenROAD on the first run or after installer or patch changes
+        type: boolean
+        default: false
       verilator:
         description: Build and run Verilator tests
         type: boolean
         default: true
       yosys:
         description: Run Yosys synthesis tests
+        type: boolean
+        default: false
+      syn:
+        description: Run Syn synthesis
+        type: boolean
+        default: false
+      yosys_aig:
+        description: Export, optimize and map Yosys AIGs
+        type: boolean
+        default: false
+      syn_aig:
+        description: Export, optimize and map Syn AIGs
+        type: boolean
+        default: false
+      repair_netlist:
+        description: Repair netlists from enabled synthesis workflows
         type: boolean
         default: false
 
@@ -25,6 +45,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  openroad_build:
+    if: inputs.build_openroad
+    uses: ./.github/workflows/openroad-build.yml
   toolchains:
     if: inputs.toolchain != 'none'
     uses: ./.github/workflows/toolchains.yml
@@ -40,7 +63,16 @@ jobs:
     needs: package
     if: ${{ !cancelled() && needs.package.result == 'success' && inputs.verilator }}
     uses: ./.github/workflows/verilator.yml
-  yosys:
-    needs: package
-    if: ${{ !cancelled() && needs.package.result == 'success' && inputs.yosys }}
-    uses: ./.github/workflows/yosys.yml
+  synthesis:
+    needs: [package, openroad_build]
+    if: >-
+      ${{ !cancelled() && needs.package.result == 'success' &&
+          (!inputs.build_openroad || needs.openroad_build.result == 'success') &&
+          (inputs.yosys || inputs.syn || inputs.yosys_aig || inputs.syn_aig) }}
+    uses: ./.github/workflows/synthesis.yml
+    with:
+      yosys: ${{ inputs.yosys }}
+      syn: ${{ inputs.syn }}
+      yosys_aig: ${{ inputs.yosys_aig }}
+      syn_aig: ${{ inputs.syn_aig }}
+      repair_netlist: ${{ inputs.repair_netlist }}

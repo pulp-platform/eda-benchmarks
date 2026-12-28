@@ -1,0 +1,31 @@
+name: Install OpenROAD
+description: Download and verify the patched OpenROAD binary for the extracted benchmarks
+runs:
+  using: composite
+  steps:
+    - name: Install OpenROAD
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        installer=benchmarks/tools/install-openroad.sh
+        directory=benchmarks/tools/install/openroad
+        tag=$("$installer" --name)
+        archive="$tag-linux-x86_64.tar.gz"
+        if [[ $(gh release view "$tag" --json isDraft --jq '.isDraft') != true ]]; then
+          echo "Run OpenROAD build to create draft release $tag." >&2
+          exit 1
+        fi
+        artifact=$(mktemp -d)
+        trap 'rm -rf -- "$artifact"' EXIT
+        gh release download "$tag" --dir "$artifact" --pattern "$archive" --pattern "$archive.sha256"
+        (cd "$artifact" && sha256sum -c "$archive.sha256")
+        mkdir -p "$directory"
+        tar -xf "$artifact/$archive" -C "$directory"
+        "$installer" --check "$directory" || {
+          echo "OpenROAD build recipe changed. Run OpenROAD build again." >&2
+          exit 1
+        }
+        "$directory/bin/openroad" -version
+        printf 'OPENROAD_COMMAND=%s/bin/openroad\n' "$PWD/$directory" >> "$GITHUB_ENV"

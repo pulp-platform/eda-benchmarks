@@ -1,0 +1,14 @@
+name: Install Yosys
+description: Verify the pinned OSS CAD Suite and add it to PATH
+runs:
+  using: composite
+  steps:
+    - name: Install Yosys
+      shell: bash
+      run: |
+        archive="$RUNNER_TEMP/oss-cad-suite.tgz"
+        curl -fL --retry 3 https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-27/oss-cad-suite-linux-x64-20261227.tgz -o "$archive"
+        printf '%s  %s\n' b45d4794c5828ee305d8450d1c86fac694f93e0130c562c0ad964e74eacefd69 "$archive" | sha256sum -c -
+        tar -xzf "$archive" -C "$RUNNER_TEMP"
+        printf '%s\n' "$RUNNER_TEMP/oss-cad-suite/bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/oss-cad-suite/bin/yosys" -V

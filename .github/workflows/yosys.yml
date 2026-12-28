@@ -3,120 +3,48 @@ name: Yosys
 on:
   workflow_dispatch:
     inputs:
-      designs:
-        description: Space-separated design.variant targets
+      target:
+        required: true
         type: string
-        default: ibex.minimal ibex.full spi_host.default serial_link.default cv32e40p.default cvfpu.fp32_fma cvfpu.full cva6.default opope.default pulp_c910.default ita.default
-      technologies:
-        description: Space-separated synthesis technologies
+      technology:
+        required: true
         type: string
-        default: asap7 gf180mcu_7t gf180mcu_9t c4m-ihpsg13g2
   workflow_call:
     inputs:
-      designs:
+      target:
+        required: true
         type: string
-        default: ibex.minimal ibex.full spi_host.default serial_link.default cv32e40p.default cvfpu.fp32_fma cvfpu.full cva6.default opope.default pulp_c910.default ita.default
-      technologies:
+      technology:
+        required: true
         type: string
-        default: asap7 gf180mcu_7t gf180mcu_9t c4m-ihpsg13g2
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  select:
+  yosys:
+    name: ${{ inputs.target }} / ${{ inputs.technology }}
     runs-on: ubuntu-24.04
-    outputs:
-      targets: ${{ steps.select.outputs.targets }}
-      technologies: ${{ steps.select.outputs.technologies }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - id: select
-        env:
-          DESIGNS: ${{ inputs.designs }}
-          TECHNOLOGIES: ${{ inputs.technologies }}
-        run: |
-          python3 - <<'PY'
-          import json, os, pathlib, re
-          text = pathlib.Path('flows/targets.mk').read_text()
-          available = set(re.findall(r'^([a-z0-9_]+\.[a-z0-9_]+)\.TOP\s*:=', text, re.M))
-          targets = list(dict.fromkeys(os.environ['DESIGNS'].split()))
-          if not targets or any(target not in available for target in targets):
-              raise SystemExit('Choose valid design.variant targets from flows/targets.mk')
-          technologies = list(dict.fromkeys(os.environ['TECHNOLOGIES'].split()))
-          supported = {
-              path.name for path in pathlib.Path('flows/technologies').iterdir()
-              if (path / 'yosys/setup.tcl').is_file() and (path / 'setup.sh').is_file()
-          }
-          if not technologies or any(technology not in supported for technology in technologies):
-              raise SystemExit('Choose supported synthesis technologies: ' + ' '.join(sorted(supported)))
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write('targets=' + json.dumps(targets) + '\n')
-              output.write('technologies=' + json.dumps(technologies) + '\n')
-          PY
-  synthesize:
-    needs: select
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.select.outputs.targets) }}
-        technology: ${{ fromJSON(needs.select.outputs.technologies) }}
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TARGET: ${{ matrix.target }}
-      TECHNOLOGY: ${{ matrix.technology }}
+      DESIGN: ${{ inputs.target }}
+      TECH: ${{ inputs.technology }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Download benchmark candidate
-        run: |
-          version="v$(cat VERSION)"
-          gh release download "$version" --pattern "pulp-benchmarks-${version}.tar.gz" --dir "$RUNNER_TEMP/candidate"
-          mkdir benchmarks
-          tar -xzf "$RUNNER_TEMP/candidate/pulp-benchmarks-${version}.tar.gz" --strip-components=1 -C benchmarks
-      - name: Install pinned Yosys and Slang
-        run: |
-          archive="$RUNNER_TEMP/oss-cad-suite.tgz"
-          curl -fL --retry 3 https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-10-26/oss-cad-suite-linux-x64-20261026.tgz -o "$archive"
-          printf '%s  %s\n' c0271052f5688834930c0788b547d26ea2d247eaf1f5a79d79e714bdcc64d4b8 "$archive" | sha256sum -c -
-          tar -xzf "$archive" -C "$RUNNER_TEMP"
-          printf '%s\n' "$RUNNER_TEMP/oss-cad-suite/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/oss-cad-suite/bin/yosys" -V
-      - name: Cache pinned library
-        id: library
-        uses: actions/cache@v4
-        with:
-          path: benchmarks/technologies/${{ matrix.technology }}/technology
-          key: yosys-library-${{ runner.os }}-${{ matrix.technology }}-${{ hashFiles(format('benchmarks/technologies/{0}/setup.sh', matrix.technology)) }}
-      - name: Prepare pinned library
-        if: steps.library.outputs.cache-hit != 'true'
-        run: |
-          if [[ $TECHNOLOGY == asap7 ]] && ! command -v 7z >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends p7zip-full
-          fi
-          bash "benchmarks/technologies/$TECHNOLOGY/setup.sh"
+      - uses: ./.github/actions/download-benchmarks
+      - uses: ./.github/actions/install-yosys
+      - uses: ./.github/actions/prepare-technology
       - name: Synthesize designs
         run: |
           check=1
-          case "$TARGET" in
+          case "$DESIGN" in
             ita.default|pulp_c910.default)
               check=0
-              printf 'Skipping netlist readback for %s on %s: CHECK=1 readback can exceed runner memory.\n' "$TARGET" "$TECHNOLOGY"
+              printf 'Skipping netlist readback for %s on %s: CHECK=1 readback can exceed runner memory.\n' "$DESIGN" "$TECH"
               ;;
           esac
-          make -C benchmarks yosys DESIGN="$TARGET" TECH="$TECHNOLOGY" CHECK="$check" INTRA_THREADS="$(nproc)"
-      - name: Synthesize CVA6 without RVFI
-        if: ${{ matrix.target == 'cva6.default' }}
-        run: |
-          make -C benchmarks yosys DESIGN="$TARGET" TECH="$TECHNOLOGY" CHECK=1 PRUNE_RVFI=1 INTRA_THREADS="$(nproc)"
-          netlist="benchmarks/cva6/variants/default/$TECHNOLOGY/results/yosys/cva6.v"
-          yosys -Q -T -p "read_verilog -lib $netlist; select -assert-count 1 =cva6/i:clk_i; select -assert-none =cva6/o:rvfi_probes_o"
+          make -C benchmarks yosys CHECK="$check" INTRA_THREADS="$(nproc)"
+      - uses: ./.github/actions/upload-netlist
+        with:
+          source: yosys

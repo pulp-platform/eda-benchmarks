@@ -1,0 +1,64 @@
+name: Repair netlist
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        required: true
+        type: string
+      technology:
+        required: true
+        type: string
+      source:
+        type: choice
+        options: [yosys, syn, aig-map/aig-opt/yosys-aig, aig-map/aig-opt/syn-aig]
+        default: yosys
+      synthesis_run_id:
+        description: Workflow run containing the synthesized netlist
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      technology:
+        required: true
+        type: string
+      source:
+        type: string
+        default: yosys
+      synthesis_run_id:
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  repair_netlist:
+    name: ${{ inputs.target }} / ${{ inputs.technology }} / ${{ inputs.source }}
+    runs-on: ubuntu-24.04
+    env:
+      DESIGN: ${{ inputs.target }}
+      TECH: ${{ inputs.technology }}
+      NETLIST_SOURCE: ${{ inputs.source }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-benchmarks
+      - uses: ./.github/actions/download-netlist
+        with:
+          source: ${{ inputs.source }}
+          synthesis_run_id: ${{ inputs.synthesis_run_id || github.run_id }}
+      - uses: ./.github/actions/install-openroad
+      - uses: ./.github/actions/prepare-technology
+      - name: Repair netlist and check reports
+        working-directory: benchmarks
+        run: |
+          make repair-netlist INTRA_THREADS="$(nproc)"
+          reports="${DESIGN%.*}/variants/${DESIGN#*.}/$TECH/reports/repair-netlist/$NETLIST_SOURCE"
+          for report in "$reports"/{before,after}/{area,wns,timing}.rpt; do
+            test -s "$report" || { echo "Missing or empty report: $report"; exit 1; }
+          done
