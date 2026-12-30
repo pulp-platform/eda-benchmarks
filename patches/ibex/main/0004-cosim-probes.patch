@@ -1,0 +1,518 @@
+--- a/rtl/ibex_controller.sv
++++ b/rtl/ibex_controller.sv
+@@ -9,4 +9,10 @@
+  */
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ `include "prim_assert.sv"
+ `include "dv_fcov_macros.svh"
+@@ -18,4 +24,12 @@
+   parameter bit MemECC          = 1'b0
+  ) (
++`ifdef RVFI
++  output logic rvfi_ebreak_into_debug_o,
++  output logic rvfi_exc_req_wb_o,
++  output logic rvfi_exc_req_d_o,
++  output logic rvfi_exc_req_lsu_o,
++  output logic rvfi_irq_nm_int_o,
++  output logic rvfi_flush_next_o,
++`endif
+   input  logic                  clk_i,
+   input  logic                  rst_ni,
+@@ -1151,3 +1165,12 @@
+   };
+ 
++`ifdef RVFI
++  assign rvfi_ebreak_into_debug_o = ebreak_into_debug;
++  assign rvfi_exc_req_wb_o = exc_req_wb;
++  assign rvfi_exc_req_d_o = exc_req_d;
++  assign rvfi_exc_req_lsu_o = exc_req_lsu;
++  assign rvfi_irq_nm_int_o = irq_nm_int;
++  assign rvfi_flush_next_o = rvfi_flush_next;
++`endif
++
+ endmodule
+--- a/rtl/ibex_id_stage.sv
++++ b/rtl/ibex_id_stage.sv
+@@ -5,4 +5,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ `ifdef RISCV_FORMAL
+   `define RVFI
+@@ -30,4 +36,15 @@
+   parameter ibex_pkg::base_isa_e BaseIsa      = ibex_pkg::BaseIsaRV32IorCHERIoT
+ ) (
++`ifdef RVFI
++  output logic rvfi_ebreak_into_debug_o,
++  output logic rvfi_exc_req_wb_o,
++  output logic rvfi_exc_req_d_o,
++  output logic rvfi_exc_req_lsu_o,
++  output logic rvfi_irq_nm_int_o,
++  output logic rvfi_flush_next_o,
++  output logic rvfi_id_exception_o,
++  output logic rvfi_wb_exception_o,
++  output logic rvfi_ebrk_insn_o,
++`endif
+   input  logic                      clk_i,
+   input  logic                      rst_ni,
+@@ -615,4 +632,12 @@
+     .MemECC(MemECC)
+   ) controller_i (
++`ifdef RVFI
++    .rvfi_ebreak_into_debug_o,
++    .rvfi_exc_req_wb_o,
++    .rvfi_exc_req_d_o,
++    .rvfi_exc_req_lsu_o,
++    .rvfi_irq_nm_int_o,
++    .rvfi_flush_next_o,
++`endif
+     .clk_i           (clk_i),
+     .rst_ni          (rst_ni),
+@@ -1299,3 +1324,9 @@
+   `ASSERT_IF(IbexCheriotExecDisabled,  !cheriot_exec_id_o,      cheriot_enable_i != IbexMuBiOn)
+ 
++`ifdef RVFI
++  assign rvfi_id_exception_o = unused_id_exception;
++  assign rvfi_wb_exception_o = wb_exception;
++  assign rvfi_ebrk_insn_o = ebrk_insn;
++`endif
++
+ endmodule
+--- a/rtl/ibex_if_stage.sv
++++ b/rtl/ibex_if_stage.sv
+@@ -5,4 +5,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ /**
+  * Instruction Fetch Stage
+@@ -36,4 +42,8 @@
+   parameter bit          RV32E                = 1'b0
+ ) (
++`ifdef RVFI
++  output logic rvfi_instr_valid_id_d_o,
++  output logic rvfi_instr_new_id_d_o,
++`endif
+   input  logic                         clk_i,
+   input  logic                         rst_ni,
+@@ -993,3 +1003,8 @@
+   `ASSERT(IbexInstrAddrUnaligned, instr_req_o |-> (instr_addr_o[1:0] == 2'b00))
+ 
++`ifdef RVFI
++  assign rvfi_instr_valid_id_d_o = instr_valid_id_d;
++  assign rvfi_instr_new_id_d_o = instr_new_id_d;
++`endif
++
+ endmodule
+--- a/rtl/ibex_load_store_unit.sv
++++ b/rtl/ibex_load_store_unit.sv
+@@ -5,4 +5,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ 
+ /**
+@@ -21,4 +27,11 @@
+   parameter int unsigned MemDataWidth = MemECC ? 32 + 7 : 32
+ ) (
++`ifdef RVFI
++  output logic rvfi_resp_is_cap_q_o,
++`endif
++`ifdef PULP_BENCHMARK_PROBES
++  output logic probe_misaligned_first_o,
++  output logic probe_lsu_err_o,
++`endif
+   input  logic         clk_i,
+   input  logic         rst_ni,
+@@ -871,3 +884,12 @@
+   `ASSERT_IF(IbexLsuCheriotErrDisabled, !lsu_cheriot_err_i, cheriot_enable_i != IbexMuBiOn)
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  assign probe_misaligned_first_o = handle_misaligned_d |
++      ((lsu_type_i == 2'b01) & (data_offset == 2'b01));
++  assign probe_lsu_err_o = lsu_err_d;
++`endif
++`ifdef RVFI
++  assign rvfi_resp_is_cap_q_o = resp_is_cap_q;
++`endif
++
+ endmodule
+--- a/rtl/ibex_cs_registers.sv
++++ b/rtl/ibex_cs_registers.sv
+@@ -5,4 +5,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ /**
+  * Control and Status Registers
+@@ -35,4 +41,9 @@
+   parameter logic [31:0]            CsrMimpId                   = 32'b0
+ ) (
++`ifdef RVFI
++  output ibex_pkg::irqs_t rvfi_mip_o,
++  output logic rvfi_ic_scr_key_valid_o,
++  output logic [12:0][63:0] rvfi_mhpmcounter_o,
++`endif
+   // Clock and Reset
+   input  logic                 clk_i,
+@@ -2276,3 +2287,11 @@
+   assign unused_cheriot_csr_inputs = ^{cheriot_csr_access_i, cheriot_branch_target_i};
+ 
++`ifdef RVFI
++  assign rvfi_mip_o = mip;
++  assign rvfi_ic_scr_key_valid_o = cpuctrlsts_ic_scr_key_valid_q;
++  for (genvar i = 0; i < 13; i++) begin : gen_live_counters
++    assign rvfi_mhpmcounter_o[i] = mhpmcounter[i];
++  end
++`endif
++
+ endmodule
+--- a/rtl/ibex_core.sv
++++ b/rtl/ibex_core.sv
+@@ -5,4 +5,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ `ifdef RISCV_FORMAL
+   `define RVFI
+@@ -59,4 +65,11 @@
+   parameter logic [31:0]            CsrMimpId                   = 32'b0
+ ) (
++`ifdef PULP_BENCHMARK_PROBES
++  output logic probe_misaligned_first_o,
++  output logic probe_misaligned_second_o,
++  output logic probe_misaligned_error_o,
++  output logic probe_m_mode_o,
++  output logic [12:0][63:0] probe_mhpmcounter_o,
++`endif
+   // Clock and Reset
+   input  logic                         clk_i,
+@@ -426,4 +439,21 @@
+ 
+   // for RVFI
++`ifdef RVFI
++  logic rvfi_instr_valid_id_d;
++  logic rvfi_instr_new_id_d;
++  logic rvfi_ebreak_into_debug;
++  logic rvfi_exc_req_wb;
++  logic rvfi_exc_req_d;
++  logic rvfi_exc_req_lsu;
++  logic rvfi_irq_nm_int;
++  logic rvfi_flush_next;
++  logic rvfi_id_exception;
++  logic rvfi_wb_exception;
++  logic rvfi_ebrk_insn;
++  logic rvfi_resp_is_cap_q;
++  ibex_pkg::irqs_t rvfi_mip;
++  logic rvfi_ic_scr_key_valid;
++  logic [12:0][63:0] rvfi_mhpmcounter;
++`endif
+   logic        illegal_insn_id, unused_illegal_insn_id; // ID stage sees an illegal instruction
+ 
+@@ -543,4 +573,8 @@
+     .RV32E                (RV32E)
+   ) if_stage_i (
++`ifdef RVFI
++    .rvfi_instr_valid_id_d_o(rvfi_instr_valid_id_d),
++    .rvfi_instr_new_id_d_o(rvfi_instr_new_id_d),
++`endif
+     .clk_i (clk_i),
+     .rst_ni(rst_ni),
+@@ -669,4 +703,15 @@
+     .BaseIsa        (BaseIsa)
+   ) id_stage_i (
++`ifdef RVFI
++    .rvfi_ebreak_into_debug_o(rvfi_ebreak_into_debug),
++    .rvfi_exc_req_wb_o(rvfi_exc_req_wb),
++    .rvfi_exc_req_d_o(rvfi_exc_req_d),
++    .rvfi_exc_req_lsu_o(rvfi_exc_req_lsu),
++    .rvfi_irq_nm_int_o(rvfi_irq_nm_int),
++    .rvfi_flush_next_o(rvfi_flush_next),
++    .rvfi_id_exception_o(rvfi_id_exception),
++    .rvfi_wb_exception_o(rvfi_wb_exception),
++    .rvfi_ebrk_insn_o(rvfi_ebrk_insn),
++`endif
+     .clk_i (clk_i),
+     .rst_ni(rst_ni),
+@@ -1059,4 +1104,12 @@
+   assign lsu_resp_err = lsu_load_err | lsu_store_err;
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  logic probe_lsu_err;
++  assign probe_misaligned_second_o = lsu_addr_incr_req;
++  assign probe_misaligned_error_o = lsu_addr_incr_req & probe_lsu_err;
++  assign probe_m_mode_o = priv_mode_lsu == ibex_pkg::PRIV_LVL_M;
++  assign probe_mhpmcounter_o = rvfi_mhpmcounter;
++`endif
++
+   ibex_load_store_unit #(
+     .MemECC(MemECC),
+@@ -1064,4 +1117,11 @@
+     .BaseIsa(BaseIsa)
+   ) load_store_unit_i (
++`ifdef RVFI
++    .rvfi_resp_is_cap_q_o(rvfi_resp_is_cap_q),
++`endif
++`ifdef PULP_BENCHMARK_PROBES
++    .probe_misaligned_first_o,
++    .probe_lsu_err_o(probe_lsu_err),
++`endif
+     .clk_i (clk_i),
+     .rst_ni(rst_ni),
+@@ -1457,4 +1517,9 @@
+     .BaseIsa          (BaseIsa)
+   ) cs_registers_i (
++`ifdef RVFI
++    .rvfi_mip_o(rvfi_mip),
++    .rvfi_ic_scr_key_valid_o(rvfi_ic_scr_key_valid),
++    .rvfi_mhpmcounter_o(rvfi_mhpmcounter),
++`endif
+     .clk_i (clk_i),
+     .rst_ni(rst_ni),
+@@ -1855,7 +1920,7 @@
+   // Suppress ID-stage exception tracing when WB already faulted for the same instruction,
+   // e.g. illegal_insn in ID with cheriot_wb_err in WB: only emit one RVFI trap entry.
+-  assign rvfi_id_done = instr_id_done | (id_stage_i.controller_i.rvfi_flush_next &
+-                                         id_stage_i.controller_i.id_exception_o &
+-                                         ~id_stage_i.controller_i.wb_exception_o);
++  assign rvfi_id_done = instr_id_done | (rvfi_flush_next &
++                                         rvfi_id_exception &
++                                         ~rvfi_wb_exception);
+ 
+   if (WritebackStage) begin : gen_rvfi_wb_stage
+@@ -1889,8 +1954,8 @@
+     end
+ 
+-    assign rvfi_trap_id = id_stage_i.controller_i.id_exception_o &
+-      ~(id_stage_i.ebrk_insn & id_stage_i.controller_i.ebreak_into_debug);
++    assign rvfi_trap_id = rvfi_id_exception &
++      ~(rvfi_ebrk_insn & rvfi_ebreak_into_debug);
+ 
+-    assign rvfi_trap_wb = id_stage_i.controller_i.exc_req_wb;
++    assign rvfi_trap_wb = rvfi_exc_req_wb;
+     // WB is instantly done in the tracking pipeline when a trap is progress through the pipeline
+     assign rvfi_wb_done = rvfi_stage_valid[0] & (instr_done_wb | rvfi_stage_trap[0]);
+@@ -1903,6 +1968,6 @@
+     assign rvfi_instr_new_wb = instr_new_id;
+     assign rvfi_trap_id =
+-      (id_stage_i.controller_i.exc_req_d | id_stage_i.controller_i.exc_req_lsu) &
+-      ~(id_stage_i.ebrk_insn & id_stage_i.controller_i.ebreak_into_debug);
++      (rvfi_exc_req_d | rvfi_exc_req_lsu) &
++      ~(rvfi_ebrk_insn & rvfi_ebreak_into_debug);
+     assign rvfi_trap_wb = 1'b0;
+     assign rvfi_wb_done = instr_done_wb;
+@@ -1934,5 +1999,5 @@
+   assign new_debug_req = (debug_req_i & ~debug_mode);
+   assign new_nmi = irq_nm_i & ~nmi_mode & ~debug_mode;
+-  assign new_nmi_int = id_stage_i.controller_i.irq_nm_int & ~nmi_mode & ~debug_mode;
++  assign new_nmi_int = rvfi_irq_nm_int & ~nmi_mode & ~debug_mode;
+   assign new_irq = irq_pending_o & (csr_mstatus_mie || (priv_mode_id == PRIV_LVL_U)) & ~nmi_mode &
+                    ~debug_mode;
+@@ -1959,6 +2024,6 @@
+         captured_valid     <= 1'b1;
+         captured_nmi       <= irq_nm_i;
+-        captured_nmi_int   <= id_stage_i.controller_i.irq_nm_int;
+-        captured_mip       <= cs_registers_i.mip;
++        captured_nmi_int   <= rvfi_irq_nm_int;
++        captured_mip       <= rvfi_mip;
+         captured_debug_req <= debug_req_i;
+       end
+@@ -1977,5 +2042,5 @@
+ 
+       // Capture cleared out as soon as a new instruction appears in ID
+-      if (if_stage_i.instr_valid_id_d) begin
++      if (rvfi_instr_valid_id_d) begin
+         captured_valid <= 1'b0;
+       end
+@@ -1996,11 +2061,11 @@
+       rvfi_ext_stage_debug_req[0] <= '0;
+       rvfi_ext_stage_irq_valid[0] <= '0;
+-    end else if ((if_stage_i.instr_valid_id_d & if_stage_i.instr_new_id_d) | rvfi_irq_valid) begin
+-      rvfi_ext_stage_pre_mip[0]   <= instr_valid_id | ~captured_valid ? cs_registers_i.mip :
++    end else if ((rvfi_instr_valid_id_d & rvfi_instr_new_id_d) | rvfi_irq_valid) begin
++      rvfi_ext_stage_pre_mip[0]   <= instr_valid_id | ~captured_valid ? rvfi_mip :
+                                                                         captured_mip;
+       rvfi_ext_stage_nmi[0]       <= instr_valid_id | ~captured_valid ? irq_nm_i :
+                                                                         captured_nmi;
+       rvfi_ext_stage_nmi_int[0]   <=
+-        instr_valid_id | ~captured_valid ? id_stage_i.controller_i.irq_nm_int :
++        instr_valid_id | ~captured_valid ? rvfi_irq_nm_int :
+                                            captured_nmi_int;
+       rvfi_ext_stage_debug_req[0] <= instr_valid_id | ~captured_valid ? debug_req_i        :
+@@ -2106,30 +2171,30 @@
+             rvfi_stage_mem_addr[i]                <= rvfi_mem_addr_d;
+             rvfi_ext_stage_debug_mode[i]          <= debug_mode;
+-            rvfi_ext_stage_mcycle[i]              <= cs_registers_i.mcycle_counter_i.counter_val_o;
+-            rvfi_ext_stage_ic_scr_key_valid[i]    <= cs_registers_i.cpuctrlsts_ic_scr_key_valid_q;
++            rvfi_ext_stage_mcycle[i]              <= rvfi_mhpmcounter[0];
++            rvfi_ext_stage_ic_scr_key_valid[i]    <= rvfi_ic_scr_key_valid;
+             rvfi_ext_stage_expanded_insn_valid[i] <= rvfi_expanded_insn_valid;
+             rvfi_ext_stage_expanded_insn[i]       <= rvfi_expanded_insn;
+             rvfi_ext_stage_expanded_insn_last[i]  <= rvfi_expanded_insn_last;
+             // DSim does not properly support array assignment in for loop, so unroll
+-            rvfi_ext_stage_mhpmcounters[i][0]     <= cs_registers_i.mhpmcounter[3][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][0]    <= cs_registers_i.mhpmcounter[3][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][1]     <= cs_registers_i.mhpmcounter[4][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][1]    <= cs_registers_i.mhpmcounter[4][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][2]     <= cs_registers_i.mhpmcounter[5][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][2]    <= cs_registers_i.mhpmcounter[5][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][3]     <= cs_registers_i.mhpmcounter[6][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][3]    <= cs_registers_i.mhpmcounter[6][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][4]     <= cs_registers_i.mhpmcounter[7][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][4]    <= cs_registers_i.mhpmcounter[7][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][5]     <= cs_registers_i.mhpmcounter[8][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][5]    <= cs_registers_i.mhpmcounter[8][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][6]     <= cs_registers_i.mhpmcounter[9][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][6]    <= cs_registers_i.mhpmcounter[9][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][7]     <= cs_registers_i.mhpmcounter[10][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][7]    <= cs_registers_i.mhpmcounter[10][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][8]     <= cs_registers_i.mhpmcounter[11][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][8]    <= cs_registers_i.mhpmcounter[11][63:32];
+-            rvfi_ext_stage_mhpmcounters[i][9]     <= cs_registers_i.mhpmcounter[12][31:0];
+-            rvfi_ext_stage_mhpmcountersh[i][9]    <= cs_registers_i.mhpmcounter[12][63:32];
++            rvfi_ext_stage_mhpmcounters[i][0]     <= rvfi_mhpmcounter[3][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][0]    <= rvfi_mhpmcounter[3][63:32];
++            rvfi_ext_stage_mhpmcounters[i][1]     <= rvfi_mhpmcounter[4][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][1]    <= rvfi_mhpmcounter[4][63:32];
++            rvfi_ext_stage_mhpmcounters[i][2]     <= rvfi_mhpmcounter[5][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][2]    <= rvfi_mhpmcounter[5][63:32];
++            rvfi_ext_stage_mhpmcounters[i][3]     <= rvfi_mhpmcounter[6][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][3]    <= rvfi_mhpmcounter[6][63:32];
++            rvfi_ext_stage_mhpmcounters[i][4]     <= rvfi_mhpmcounter[7][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][4]    <= rvfi_mhpmcounter[7][63:32];
++            rvfi_ext_stage_mhpmcounters[i][5]     <= rvfi_mhpmcounter[8][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][5]    <= rvfi_mhpmcounter[8][63:32];
++            rvfi_ext_stage_mhpmcounters[i][6]     <= rvfi_mhpmcounter[9][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][6]    <= rvfi_mhpmcounter[9][63:32];
++            rvfi_ext_stage_mhpmcounters[i][7]     <= rvfi_mhpmcounter[10][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][7]    <= rvfi_mhpmcounter[10][63:32];
++            rvfi_ext_stage_mhpmcounters[i][8]     <= rvfi_mhpmcounter[11][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][8]    <= rvfi_mhpmcounter[11][63:32];
++            rvfi_ext_stage_mhpmcounters[i][9]     <= rvfi_mhpmcounter[12][31:0];
++            rvfi_ext_stage_mhpmcountersh[i][9]    <= rvfi_mhpmcounter[12][63:32];
+           end
+ 
+@@ -2140,5 +2205,5 @@
+           if (rvfi_id_done | rvfi_ext_stage_irq_valid[i]) begin
+             rvfi_ext_stage_pre_mip[i+1]   <= rvfi_ext_stage_pre_mip[i];
+-            rvfi_ext_stage_post_mip[i]    <= cs_registers_i.mip;
++            rvfi_ext_stage_post_mip[i]    <= rvfi_mip;
+             rvfi_ext_stage_nmi[i+1]       <= rvfi_ext_stage_nmi[i];
+             rvfi_ext_stage_nmi_int[i+1]   <= rvfi_ext_stage_nmi_int[i];
+@@ -2227,5 +2292,5 @@
+   // Capture read data from LSU when it becomes valid
+   always_comb begin
+-    if (load_store_unit_i.resp_is_cap_q & lsu_resp_valid) begin
++    if (rvfi_resp_is_cap_q & lsu_resp_valid) begin
+       rvfi_mem_rdata_d = rf_wdata_lsu;
+       rvfi_mem_rcap_d  = rf_wcap_lsu;
+@@ -2488,12 +2553,12 @@
+ 
+   // An instruction that takes an exception in WB does not retire.
+-  `ASSERT_KNOWN(IbexWbExceptionKnown, id_stage_i.controller_i.wb_exception_o)
++  `ASSERT_KNOWN(IbexWbExceptionKnown, rvfi_wb_exception)
+   `ASSERT_KNOWN(IbexInstrRetWbKnown, perf_instr_ret_wb)
+   `ASSERT(NoInstrRetOnWbException,
+-          id_stage_i.controller_i.wb_exception_o |-> ~perf_instr_ret_wb)
++          rvfi_wb_exception |-> ~perf_instr_ret_wb)
+   `COVER(WbExceptionOnCountedInstr,
+-         id_stage_i.controller_i.wb_exception_o & perf_instr_ret_wb_spec)
++         rvfi_wb_exception & perf_instr_ret_wb_spec)
+   `COVER(WbExceptionOnCountedCompressedInstr,
+-         id_stage_i.controller_i.wb_exception_o & perf_instr_ret_compressed_wb_spec)
++         rvfi_wb_exception & perf_instr_ret_compressed_wb_spec)
+ 
+   //////////
+--- a/rtl/ibex_top.sv
++++ b/rtl/ibex_top.sv
+@@ -4,4 +4,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ `ifdef RISCV_FORMAL
+   `define RVFI
+@@ -63,4 +69,11 @@
+   parameter logic [31:0]            CsrMimpId                    = 32'b0
+ ) (
++`ifdef PULP_BENCHMARK_PROBES
++  output logic probe_misaligned_first_o,
++  output logic probe_misaligned_second_o,
++  output logic probe_misaligned_error_o,
++  output logic probe_m_mode_o,
++  output logic [12:0][63:0] probe_mhpmcounter_o,
++`endif
+   // Clock and Reset
+   input  logic                                                         clk_i,
+@@ -480,4 +493,11 @@
+     .BaseIsa              (BaseIsa)
+   ) u_ibex_core (
++`ifdef PULP_BENCHMARK_PROBES
++    .probe_misaligned_first_o,
++    .probe_misaligned_second_o,
++    .probe_misaligned_error_o,
++    .probe_m_mode_o,
++    .probe_mhpmcounter_o,
++`endif
+     .clk_i(clk),
+     .rst_ni,
+--- a/rtl/ibex_lockstep.sv
++++ b/rtl/ibex_lockstep.sv
+@@ -9,4 +9,10 @@
+ // replicated as one unit.
+ 
++`ifdef PULP_BENCHMARK_PROBES
++  `ifndef RVFI
++    `define RVFI
++  `endif
++`endif
++
+ // SEC_CM: LOGIC.SHADOW
+ module ibex_lockstep import ibex_pkg::*; import ibex_cheriot_pkg::*; #(
+@@ -626,4 +632,11 @@
+     .BaseIsa              ( BaseIsa              )
+   ) u_shadow_core (
++`ifdef PULP_BENCHMARK_PROBES
++    .probe_misaligned_first_o(),
++    .probe_misaligned_second_o(),
++    .probe_misaligned_error_o(),
++    .probe_m_mode_o(),
++    .probe_mhpmcounter_o(),
++`endif
+     .clk_i               (clk_i),
+     .rst_ni              (rst_shadow_n),

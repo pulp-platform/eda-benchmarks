@@ -1,0 +1,462 @@
+--- a/rtl/ibex_top_tracing.sv
++++ b/rtl/ibex_top_tracing.sv
+@@ -142,254 +142,54 @@
+ );
+ 
+-  // ibex_tracer relies on the signals from the RISC-V Formal Interface
+-  `ifndef RVFI
+-    $fatal("Fatal error: RVFI needs to be defined globally.");
+-  `endif
+-
+-  logic        rvfi_valid;
+-  logic [63:0] rvfi_order;
+-  logic [31:0] rvfi_insn;
+-  logic        rvfi_trap;
+-  logic        rvfi_halt;
+-  logic        rvfi_intr;
+-  logic [ 1:0] rvfi_mode;
+-  logic [ 1:0] rvfi_ixl;
+-  logic [ 4:0] rvfi_rs1_addr;
+-  logic [ 4:0] rvfi_rs2_addr;
+-  logic [ 4:0] rvfi_rs3_addr;
+-  logic [31:0] rvfi_rs1_rdata;
+-  cap_t        rvfi_rs1_rcap;
+-  cap_t        rvfi_rs2_rcap;
+-  logic [31:0] rvfi_rs2_rdata;
+-  logic [31:0] rvfi_rs3_rdata;
+-  logic [ 4:0] rvfi_rd_addr;
+-  logic [31:0] rvfi_rd_wdata;
+-  cap_t        rvfi_rd_wcap;
+-  logic [31:0] rvfi_pc_rdata;
+-  logic [31:0] rvfi_pc_wdata;
+-  logic [31:0] rvfi_mem_addr;
+-  logic [ 3:0] rvfi_mem_rmask;
+-  logic [ 3:0] rvfi_mem_wmask;
+-  logic [31:0] rvfi_mem_rdata;
+-  logic [31:0] rvfi_mem_wdata;
+-  logic        rvfi_mem_is_cap;
+-  cap_t        rvfi_mem_rcap;
+-  cap_t        rvfi_mem_wcap;
+-  logic [31:0] rvfi_ext_pre_mip;
+-  logic [31:0] rvfi_ext_post_mip;
+-  logic        rvfi_ext_nmi;
+-  logic        rvfi_ext_nmi_int;
+-  logic        rvfi_ext_debug_req;
+-  logic        rvfi_ext_debug_mode;
+-  logic        rvfi_ext_rf_wr_suppress;
+-  logic [63:0] rvfi_ext_mcycle;
+-
+-  logic [31:0] rvfi_ext_mhpmcounters [10];
+-  logic [31:0] rvfi_ext_mhpmcountersh [10];
+-  logic        rvfi_ext_ic_scr_key_valid;
+-  logic        rvfi_ext_irq_valid;
+-  logic        rvfi_ext_expanded_insn_valid;
+-  logic [15:0] rvfi_ext_expanded_insn;
+-  logic        rvfi_ext_expanded_insn_last;
+-
+-  logic [31:0] unused_perf_regs [10];
+-  logic [31:0] unused_perf_regsh [10];
+-
+-
+-  logic [31:0] unused_rvfi_ext_pre_mip;
+-  logic [31:0] unused_rvfi_ext_post_mip;
+-  logic        unused_rvfi_ext_nmi;
+-  logic        unused_rvfi_ext_nmi_int;
+-  logic        unused_rvfi_ext_debug_req;
+-  logic        unused_rvfi_ext_debug_mode;
+-  logic        unused_rvfi_ext_rf_wr_suppress;
+-  logic [63:0] unused_rvfi_ext_mcycle;
+-  logic        unused_rvfi_ext_ic_scr_key_valid;
+-  logic        unused_rvfi_ext_irq_valid;
+-  logic        unused_rvfi_ext_expanded_insn_last;
+-
+-  // Tracer doesn't use these signals, though other modules may probe down into tracer to observe
+-  // them.
+-  assign unused_rvfi_ext_pre_mip = rvfi_ext_pre_mip;
+-  assign unused_rvfi_ext_post_mip = rvfi_ext_post_mip;
+-  assign unused_rvfi_ext_nmi = rvfi_ext_nmi;
+-  assign unused_rvfi_ext_nmi_int = rvfi_ext_nmi_int;
+-  assign unused_rvfi_ext_debug_req = rvfi_ext_debug_req;
+-  assign unused_rvfi_ext_debug_mode = rvfi_ext_debug_mode;
+-  assign unused_rvfi_ext_rf_wr_suppress = rvfi_ext_rf_wr_suppress;
+-  assign unused_rvfi_ext_mcycle = rvfi_ext_mcycle;
+-  assign unused_perf_regs = rvfi_ext_mhpmcounters;
+-  assign unused_perf_regsh = rvfi_ext_mhpmcountersh;
+-  assign unused_rvfi_ext_ic_scr_key_valid = rvfi_ext_ic_scr_key_valid;
+-  assign unused_rvfi_ext_irq_valid = rvfi_ext_irq_valid;
+-  assign unused_rvfi_ext_expanded_insn_last = rvfi_ext_expanded_insn_last;
+-
+-  ibex_top #(
+-    .BaseIsa              ( BaseIsa              ),
+-    .PMPEnable            ( PMPEnable            ),
+-    .PMPGranularity       ( PMPGranularity       ),
+-    .PMPNumRegions        ( PMPNumRegions        ),
+-    .MHPMCounterNum       ( MHPMCounterNum       ),
+-    .MHPMCounterWidth     ( MHPMCounterWidth     ),
+-    .RV32E                ( RV32E                ),
+-    .RV32M                ( RV32M                ),
+-    .RV32B                ( RV32B                ),
+-    .RV32ZC               ( RV32ZC               ),
+-    .RegFile              ( RegFile              ),
+-    .BranchTargetALU      ( BranchTargetALU      ),
+-    .ICache               ( ICache               ),
+-    .ICacheECC            ( ICacheECC            ),
+-    .ICacheTweakInfection ( ICacheTweakInfection ),
+-    .BranchPredictor      ( BranchPredictor      ),
+-    .DbgTriggerEn         ( DbgTriggerEn         ),
+-    .DbgHwBreakNum        ( DbgHwBreakNum        ),
+-    .WritebackStage       ( WritebackStage       ),
+-    .SecureIbex           ( SecureIbex           ),
+-    .LockstepOffset       ( LockstepOffset       ),
+-    .MemECC               ( MemECC               ),
+-    .MemDataWidth         ( MemDataWidth         ),
+-    .ICacheScramble       ( ICacheScramble       ),
+-    .RndCnstLfsrSeed      ( RndCnstLfsrSeed      ),
+-    .RndCnstLfsrPerm      ( RndCnstLfsrPerm      ),
+-    .DmBaseAddr                ( DmBaseAddr                ),
+-    .DmAddrMask                ( DmAddrMask                ),
+-    .DmHaltAddr                ( DmHaltAddr                ),
+-    .DmExceptionAddr           ( DmExceptionAddr           ),
+-    .CheriotRevBitmapAddrWidth ( CheriotRevBitmapAddrWidth ),
+-    .CheriotRevBitmapBaseAddr  ( CheriotRevBitmapBaseAddr  )
+-  ) u_ibex_top (
+-    .clk_i,
+-    .rst_ni,
+-
+-    .test_en_i,
+-    .scan_rst_ni,
+-    .ram_cfg_icache_tag_i,
+-    .ram_cfg_icache_tag_o,
+-    .ram_cfg_icache_data_i,
+-    .ram_cfg_icache_data_o,
+-
+-    .cheriot_enable_i,
+-    .cheriot_enable_shadow_i,
+-    .cheriot_enable_cmp_i,
+-    .hart_id_i,
+-    .boot_addr_i,
+-
+-    .instr_req_o,
+-    .instr_gnt_i,
+-    .instr_rvalid_i,
+-    .instr_addr_o,
+-    .instr_rdata_i,
+-    .instr_rdata_intg_i,
+-    .instr_err_i,
+-
+-    .data_req_o,
+-    .data_gnt_i,
+-    .data_rvalid_i,
+-    .data_we_o,
+-    .data_be_o,
+-    .data_addr_o,
+-    .data_wdata_o,
+-    .data_wdata_intg_o,
+-    .data_tag_o,
+-    .data_rdata_i,
+-    .data_rdata_intg_i,
+-    .data_tag_i,
+-    .data_err_i,
+-
+-    .trvk_heap_base_addr_i,
+-    .trvk_revbm_req_o,
+-    .trvk_revbm_gnt_i,
+-    .trvk_revbm_rvalid_i,
+-    .trvk_revbm_addr_o,
+-    .trvk_revbm_rdata_i,
+-    .trvk_revbm_rdata_intg_i,
+-    .trvk_revbm_err_i,
+-
+-    .irq_software_i,
+-    .irq_timer_i,
+-    .irq_external_i,
+-    .irq_fast_i,
+-    .irq_nm_i,
+-
+-    .scramble_key_valid_i,
+-    .scramble_key_i,
+-    .scramble_nonce_i,
+-    .scramble_req_o,
+-
+-    .debug_req_i,
+-    .crash_dump_o,
+-    .double_fault_seen_o,
+-
+-`ifdef RVFI
+-    .rvfi_valid,
+-    .rvfi_order,
+-    .rvfi_insn,
+-    .rvfi_trap,
+-    .rvfi_halt,
+-    .rvfi_intr,
+-    .rvfi_mode,
+-    .rvfi_ixl,
+-    .rvfi_rs1_addr,
+-    .rvfi_rs2_addr,
+-    .rvfi_rs3_addr,
+-    .rvfi_rs1_rdata,
+-    .rvfi_rs1_rcap,
+-    .rvfi_rs2_rdata,
+-    .rvfi_rs2_rcap,
+-    .rvfi_rs3_rdata,
+-    .rvfi_rd_addr,
+-    .rvfi_rd_wdata,
+-    .rvfi_rd_wcap,
+-    .rvfi_pc_rdata,
+-    .rvfi_pc_wdata,
+-    .rvfi_mem_addr,
+-    .rvfi_mem_rmask,
+-    .rvfi_mem_wmask,
+-    .rvfi_mem_rdata,
+-    .rvfi_mem_wdata,
+-    .rvfi_mem_rcap,
+-    .rvfi_mem_wcap,
+-    .rvfi_mem_is_cap,
+-    .rvfi_ext_pre_mip,
+-    .rvfi_ext_post_mip,
+-    .rvfi_ext_nmi,
+-    .rvfi_ext_nmi_int,
+-    .rvfi_ext_debug_req,
+-    .rvfi_ext_debug_mode,
+-    .rvfi_ext_rf_wr_suppress,
+-    .rvfi_ext_mcycle,
+-    .rvfi_ext_mhpmcounters,
+-    .rvfi_ext_mhpmcountersh,
+-    .rvfi_ext_ic_scr_key_valid,
+-    .rvfi_ext_irq_valid,
+-    .rvfi_ext_expanded_insn_valid,
+-    .rvfi_ext_expanded_insn,
+-    .rvfi_ext_expanded_insn_last,
++  pulp_benchmark_ibex_pkg::ibex_inputs_t inputs_i;
++  pulp_benchmark_ibex_pkg::ibex_outputs_t outputs_o;
++`ifdef PULP_BENCHMARK_PROBES
++  pulp_benchmark_ibex_pkg::ibex_probes_t probes_o;
+ `endif
+-
+-    .fetch_enable_i,
+-    .mcounteren_writable_i,
+-    .alert_minor_o,
+-    .alert_major_internal_o,
+-    .alert_major_bus_o,
+-    .core_sleep_o,
+-
+-    .lockstep_cmp_en_o,
+-
+-    .data_req_shadow_o,
+-    .data_we_shadow_o,
+-    .data_be_shadow_o,
+-    .data_addr_shadow_o,
+-    .data_wdata_shadow_o,
+-    .data_wdata_intg_shadow_o,
+-
+-    .instr_req_shadow_o,
+-    .instr_addr_shadow_o,
+-
+-    .trvk_revbm_req_shadow_o,
+-    .trvk_revbm_addr_shadow_o
++  assign inputs_i.instr_gnt_i = instr_gnt_i;
++  assign inputs_i.instr_rvalid_i = instr_rvalid_i;
++  assign inputs_i.instr_rdata_i = instr_rdata_i;
++  assign inputs_i.instr_rdata_intg_i = instr_rdata_intg_i;
++  assign inputs_i.instr_err_i = instr_err_i;
++  assign inputs_i.data_gnt_i = data_gnt_i;
++  assign inputs_i.data_rvalid_i = data_rvalid_i;
++  assign inputs_i.data_rdata_i = data_rdata_i;
++  assign inputs_i.data_rdata_intg_i = data_rdata_intg_i;
++  assign inputs_i.data_err_i = data_err_i;
++  assign ram_cfg_icache_tag_o = outputs_o.ram_cfg_icache_tag_o;
++  assign ram_cfg_icache_data_o = outputs_o.ram_cfg_icache_data_o;
++  assign instr_req_o = outputs_o.instr_req_o;
++  assign instr_addr_o = outputs_o.instr_addr_o;
++  assign data_req_o = outputs_o.data_req_o;
++  assign data_we_o = outputs_o.data_we_o;
++  assign data_be_o = outputs_o.data_be_o;
++  assign data_addr_o = outputs_o.data_addr_o;
++  assign data_wdata_o = outputs_o.data_wdata_o;
++  assign data_wdata_intg_o = outputs_o.data_wdata_intg_o;
++  assign scramble_req_o = outputs_o.scramble_req_o;
++  assign crash_dump_o = outputs_o.crash_dump_o;
++  assign double_fault_seen_o = outputs_o.double_fault_seen_o;
++  assign alert_minor_o = outputs_o.alert_minor_o;
++  assign alert_major_internal_o = outputs_o.alert_major_internal_o;
++  assign alert_major_bus_o = outputs_o.alert_major_bus_o;
++  assign core_sleep_o = outputs_o.core_sleep_o;
++  assign lockstep_cmp_en_o = outputs_o.lockstep_cmp_en_o;
++  assign data_req_shadow_o = outputs_o.data_req_shadow_o;
++  assign data_we_shadow_o = outputs_o.data_we_shadow_o;
++  assign data_be_shadow_o = outputs_o.data_be_shadow_o;
++  assign data_addr_shadow_o = outputs_o.data_addr_shadow_o;
++  assign data_wdata_shadow_o = outputs_o.data_wdata_shadow_o;
++  assign data_wdata_intg_shadow_o = outputs_o.data_wdata_intg_shadow_o;
++  assign instr_req_shadow_o = outputs_o.instr_req_shadow_o;
++  assign instr_addr_shadow_o = outputs_o.instr_addr_shadow_o;
++
++  `PULP_BENCHMARK_IBEX_TOP u_dut (
++`ifdef PULP_BENCHMARK_PROBES
++    .probes_o,
++`endif
++    .*
+   );
+ 
+-`ifdef RVFI
++`ifdef PULP_BENCHMARK_PROBES
+   ibex_tracer
+   u_ibex_tracer (
+@@ -400,35 +200,35 @@
+     .hart_id_i,
+ 
+-    .rvfi_valid,
+-    .rvfi_order,
+-    .rvfi_insn,
+-    .rvfi_trap,
+-    .rvfi_halt,
+-    .rvfi_intr,
+-    .rvfi_mode,
+-    .rvfi_ixl,
+-    .rvfi_rs1_addr,
+-    .rvfi_rs2_addr,
+-    .rvfi_rs3_addr,
+-    .rvfi_rs1_rdata,
+-    .rvfi_rs2_rdata,
+-    .rvfi_rs3_rdata,
+-    .rvfi_rs1_rcap,
+-    .rvfi_rs2_rcap,
+-    .rvfi_rd_wcap,
+-    .rvfi_rd_addr,
+-    .rvfi_rd_wdata,
+-    .rvfi_pc_rdata,
+-    .rvfi_pc_wdata,
+-    .rvfi_mem_addr,
+-    .rvfi_mem_rmask,
+-    .rvfi_mem_wmask,
+-    .rvfi_mem_rdata,
+-    .rvfi_mem_wdata,
+-    .rvfi_mem_rcap,
+-    .rvfi_mem_wcap,
+-    .rvfi_mem_is_cap,
+-    .rvfi_ext_expanded_insn_valid,
+-    .rvfi_ext_expanded_insn
++    .rvfi_valid(probes_o.rvfi_valid),
++    .rvfi_order(probes_o.rvfi_order),
++    .rvfi_insn(probes_o.rvfi_insn),
++    .rvfi_trap(probes_o.rvfi_trap),
++    .rvfi_halt(probes_o.rvfi_halt),
++    .rvfi_intr(probes_o.rvfi_intr),
++    .rvfi_mode(probes_o.rvfi_mode),
++    .rvfi_ixl(probes_o.rvfi_ixl),
++    .rvfi_rs1_addr(probes_o.rvfi_rs1_addr),
++    .rvfi_rs2_addr(probes_o.rvfi_rs2_addr),
++    .rvfi_rs3_addr(probes_o.rvfi_rs3_addr),
++    .rvfi_rs1_rdata(probes_o.rvfi_rs1_rdata),
++    .rvfi_rs2_rdata(probes_o.rvfi_rs2_rdata),
++    .rvfi_rs3_rdata(probes_o.rvfi_rs3_rdata),
++    .rvfi_rs1_rcap(probes_o.rvfi_rs1_rcap),
++    .rvfi_rs2_rcap(probes_o.rvfi_rs2_rcap),
++    .rvfi_rd_wcap(probes_o.rvfi_rd_wcap),
++    .rvfi_rd_addr(probes_o.rvfi_rd_addr),
++    .rvfi_rd_wdata(probes_o.rvfi_rd_wdata),
++    .rvfi_pc_rdata(probes_o.rvfi_pc_rdata),
++    .rvfi_pc_wdata(probes_o.rvfi_pc_wdata),
++    .rvfi_mem_addr(probes_o.rvfi_mem_addr),
++    .rvfi_mem_rmask(probes_o.rvfi_mem_rmask),
++    .rvfi_mem_wmask(probes_o.rvfi_mem_wmask),
++    .rvfi_mem_rdata(probes_o.rvfi_mem_rdata),
++    .rvfi_mem_wdata(probes_o.rvfi_mem_wdata),
++    .rvfi_mem_rcap(probes_o.rvfi_mem_rcap),
++    .rvfi_mem_wcap(probes_o.rvfi_mem_wcap),
++    .rvfi_mem_is_cap(probes_o.rvfi_mem_is_cap),
++    .rvfi_ext_expanded_insn_valid(probes_o.rvfi_ext_expanded_insn_valid),
++    .rvfi_ext_expanded_insn(probes_o.rvfi_ext_expanded_insn)
+   );
+ `endif
+--- a/examples/simple_system/rtl/ibex_simple_system.sv
++++ b/examples/simple_system/rtl/ibex_simple_system.sv
+@@ -382,15 +382,14 @@
+     );
+ 
++`ifdef PULP_BENCHMARK_PROBES
+   export "DPI-C" function mhpmcounter_num;
+-
+   function automatic int unsigned mhpmcounter_num();
+-    return u_top.u_ibex_top.u_ibex_core.cs_registers_i.MHPMCounterNum;
++    return MHPMCounterNum;
+   endfunction
+ 
+   export "DPI-C" function mhpmcounter_get;
+-
+   function automatic longint unsigned mhpmcounter_get(int index);
+-    return u_top.u_ibex_top.u_ibex_core.cs_registers_i.mhpmcounter[index];
++    return u_top.probes_o.mhpmcounter[index];
+   endfunction
+-
++`endif
+ endmodule
+--- a/dv/verilator/simple_system_cosim/ibex_simple_system_cosim_checker.sv
++++ b/dv/verilator/simple_system_cosim/ibex_simple_system_cosim_checker.sv
+@@ -34,4 +34,9 @@
+   import ibex_pkg::*;
+ 
++  bit reset_seen = 0;
++  always @(posedge clk_i) begin
++    if (!rst_ni) reset_seen <= 1;
++  end
++
+   chandle cosim_handle;
+ 
+@@ -48,21 +53,21 @@
+ 
+   always @(posedge clk_i) begin
+-    if (u_top.rvfi_valid) begin
+-      riscv_cosim_set_nmi(cosim_handle, u_top.rvfi_ext_nmi);
+-      riscv_cosim_set_nmi_int(cosim_handle, u_top.rvfi_ext_nmi_int);
+-      riscv_cosim_set_mip(cosim_handle, u_top.rvfi_ext_pre_mip, u_top.rvfi_ext_post_mip);
+-      riscv_cosim_set_debug_req(cosim_handle, u_top.rvfi_ext_debug_req);
+-      riscv_cosim_set_mcycle(cosim_handle, u_top.rvfi_ext_mcycle);
++    if (reset_seen && rst_ni && u_top.probes_o.rvfi_valid) begin
++      riscv_cosim_set_nmi(cosim_handle, u_top.probes_o.rvfi_ext_nmi);
++      riscv_cosim_set_nmi_int(cosim_handle, u_top.probes_o.rvfi_ext_nmi_int);
++      riscv_cosim_set_mip(cosim_handle, u_top.probes_o.rvfi_ext_pre_mip, u_top.probes_o.rvfi_ext_post_mip);
++      riscv_cosim_set_debug_req(cosim_handle, u_top.probes_o.rvfi_ext_debug_req);
++      riscv_cosim_set_mcycle(cosim_handle, u_top.probes_o.rvfi_ext_mcycle);
+       for (int i=0; i < 10; i++) begin
+         riscv_cosim_set_csr(cosim_handle, int'(CSR_MHPMCOUNTER3) + i,
+-          u_top.rvfi_ext_mhpmcounters[i]);
++          u_top.probes_o.rvfi_ext_mhpmcounters[i]);
+         riscv_cosim_set_csr(cosim_handle, int'(CSR_MHPMCOUNTER3H) + i,
+-          u_top.rvfi_ext_mhpmcountersh[i]);
++          u_top.probes_o.rvfi_ext_mhpmcountersh[i]);
+       end
+-      riscv_cosim_set_ic_scr_key_valid(cosim_handle, u_top.rvfi_ext_ic_scr_key_valid);
++      riscv_cosim_set_ic_scr_key_valid(cosim_handle, u_top.probes_o.rvfi_ext_ic_scr_key_valid);
+ 
+-      if (riscv_cosim_step(cosim_handle, u_top.rvfi_rd_addr, u_top.rvfi_rd_wdata,
+-                           u_top.rvfi_pc_rdata, u_top.rvfi_trap,
+-                           u_top.rvfi_ext_rf_wr_suppress) == 0)
++      if (riscv_cosim_step(cosim_handle, u_top.probes_o.rvfi_rd_addr, u_top.probes_o.rvfi_rd_wdata,
++                           u_top.probes_o.rvfi_pc_rdata, u_top.probes_o.rvfi_trap,
++                           u_top.probes_o.rvfi_ext_rf_wr_suppress) == 0)
+       begin
+         $display("FAILURE: Co-simulation mismatch at time %t", $time());
+@@ -95,18 +100,8 @@
+         outstanding_be         <= host_dmem_be;
+         outstanding_store_data <= host_dmem_wdata;
+-        outstanding_misaligned_first <=
+-          u_top.u_ibex_top.u_ibex_core.load_store_unit_i.handle_misaligned_d |
+-          ((u_top.u_ibex_top.u_ibex_core.load_store_unit_i.lsu_type_i == 2'b01) &
+-           (u_top.u_ibex_top.u_ibex_core.load_store_unit_i.data_offset == 2'b01));
+-
+-        outstanding_misaligned_second <=
+-          u_top.u_ibex_top.u_ibex_core.load_store_unit_i.addr_incr_req_o;
+-
+-        outstanding_misaligned_first_saw_error <=
+-          u_top.u_ibex_top.u_ibex_core.load_store_unit_i.addr_incr_req_o &
+-          u_top.u_ibex_top.u_ibex_core.load_store_unit_i.lsu_err_d;
+-
+-        outstanding_m_mode_access <=
+-          u_top.u_ibex_top.u_ibex_core.priv_mode_lsu == ibex_pkg::PRIV_LVL_M;
++        outstanding_misaligned_first <= u_top.probes_o.misaligned_first;
++        outstanding_misaligned_second <= u_top.probes_o.misaligned_second;
++        outstanding_misaligned_first_saw_error <= u_top.probes_o.misaligned_error;
++        outstanding_m_mode_access <= u_top.probes_o.m_mode;
+       end
+ 

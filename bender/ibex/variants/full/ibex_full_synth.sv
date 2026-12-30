@@ -24,6 +24,9 @@ module ibex_full_synth
   input  ibex_pkg::ibex_mubi_t mcounteren_writable_i,
   input  logic          scan_rst_ni,
   input  ibex_inputs_t  inputs_i,
+`ifdef PULP_BENCHMARK_PROBES
+  output ibex_probes_t probes_o,
+`endif
   output ibex_outputs_t outputs_o
 );
 

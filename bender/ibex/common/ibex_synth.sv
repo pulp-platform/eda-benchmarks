@@ -43,6 +43,56 @@ package pulp_benchmark_ibex_pkg;
     logic instr_req_shadow_o;
     logic [31:0] instr_addr_shadow_o;
   } ibex_outputs_t;
+`ifdef PULP_BENCHMARK_PROBES
+  typedef struct packed {
+    logic [63:0] rvfi_order;
+    logic [31:0] rvfi_insn;
+    logic rvfi_halt;
+    logic rvfi_intr;
+    logic [1:0] rvfi_mode;
+    logic [1:0] rvfi_ixl;
+    logic [4:0] rvfi_rs1_addr;
+    logic [4:0] rvfi_rs2_addr;
+    logic [4:0] rvfi_rs3_addr;
+    logic [31:0] rvfi_rs1_rdata;
+    logic [31:0] rvfi_rs2_rdata;
+    logic [31:0] rvfi_rs3_rdata;
+    ibex_cheriot_pkg::cap_t rvfi_rs1_rcap;
+    ibex_cheriot_pkg::cap_t rvfi_rs2_rcap;
+    ibex_cheriot_pkg::cap_t rvfi_rd_wcap;
+    logic [31:0] rvfi_pc_wdata;
+    logic [31:0] rvfi_mem_addr;
+    logic [3:0] rvfi_mem_rmask;
+    logic [3:0] rvfi_mem_wmask;
+    logic [31:0] rvfi_mem_rdata;
+    logic [31:0] rvfi_mem_wdata;
+    ibex_cheriot_pkg::cap_t rvfi_mem_rcap;
+    ibex_cheriot_pkg::cap_t rvfi_mem_wcap;
+    logic rvfi_mem_is_cap;
+    logic rvfi_ext_expanded_insn_valid;
+    logic [15:0] rvfi_ext_expanded_insn;
+    logic rvfi_valid;
+    logic rvfi_ext_nmi;
+    logic rvfi_ext_nmi_int;
+    logic [31:0] rvfi_ext_pre_mip;
+    logic [31:0] rvfi_ext_post_mip;
+    logic rvfi_ext_debug_req;
+    logic [63:0] rvfi_ext_mcycle;
+    logic [12:0][63:0] mhpmcounter;
+    logic rvfi_ext_ic_scr_key_valid;
+    logic [4:0] rvfi_rd_addr;
+    logic [31:0] rvfi_rd_wdata;
+    logic [31:0] rvfi_pc_rdata;
+    logic rvfi_trap;
+    logic rvfi_ext_rf_wr_suppress;
+    logic [9:0][31:0] rvfi_ext_mhpmcounters;
+    logic [9:0][31:0] rvfi_ext_mhpmcountersh;
+    logic misaligned_first;
+    logic misaligned_second;
+    logic misaligned_error;
+    logic m_mode;
+  } ibex_probes_t;
+`endif
 endpackage
 
 module ibex_synth
@@ -89,8 +139,20 @@ module ibex_synth
   input  ibex_pkg::ibex_mubi_t mcounteren_writable_i,
   input  logic          scan_rst_ni,
   input  ibex_inputs_t  inputs_i,
+`ifdef PULP_BENCHMARK_PROBES
+  output ibex_probes_t probes_o,
+`endif
   output ibex_outputs_t outputs_o
 );
+
+`ifdef PULP_BENCHMARK_PROBES
+  logic [31:0] rvfi_ext_mhpmcounters [10];
+  logic [31:0] rvfi_ext_mhpmcountersh [10];
+  for (genvar i = 0; i < 10; i++) begin : gen_probe_counters
+    assign probes_o.rvfi_ext_mhpmcounters[i] = rvfi_ext_mhpmcounters[i];
+    assign probes_o.rvfi_ext_mhpmcountersh[i] = rvfi_ext_mhpmcountersh[i];
+  end
+`endif
 
   ibex_top #(
     .BaseIsa(ibex_pkg::BaseIsaRV32I),
@@ -121,6 +183,54 @@ module ibex_synth
     .DmHaltAddr(32'h0000_0800),
     .DmExceptionAddr(32'h0000_0f00)
   ) i_ibex_top (
+`ifdef PULP_BENCHMARK_PROBES
+    .rvfi_order(probes_o.rvfi_order),
+    .rvfi_insn(probes_o.rvfi_insn),
+    .rvfi_halt(probes_o.rvfi_halt),
+    .rvfi_intr(probes_o.rvfi_intr),
+    .rvfi_mode(probes_o.rvfi_mode),
+    .rvfi_ixl(probes_o.rvfi_ixl),
+    .rvfi_rs1_addr(probes_o.rvfi_rs1_addr),
+    .rvfi_rs2_addr(probes_o.rvfi_rs2_addr),
+    .rvfi_rs3_addr(probes_o.rvfi_rs3_addr),
+    .rvfi_rs1_rdata(probes_o.rvfi_rs1_rdata),
+    .rvfi_rs2_rdata(probes_o.rvfi_rs2_rdata),
+    .rvfi_rs3_rdata(probes_o.rvfi_rs3_rdata),
+    .rvfi_rs1_rcap(probes_o.rvfi_rs1_rcap),
+    .rvfi_rs2_rcap(probes_o.rvfi_rs2_rcap),
+    .rvfi_rd_wcap(probes_o.rvfi_rd_wcap),
+    .rvfi_pc_wdata(probes_o.rvfi_pc_wdata),
+    .rvfi_mem_addr(probes_o.rvfi_mem_addr),
+    .rvfi_mem_rmask(probes_o.rvfi_mem_rmask),
+    .rvfi_mem_wmask(probes_o.rvfi_mem_wmask),
+    .rvfi_mem_rdata(probes_o.rvfi_mem_rdata),
+    .rvfi_mem_wdata(probes_o.rvfi_mem_wdata),
+    .rvfi_mem_rcap(probes_o.rvfi_mem_rcap),
+    .rvfi_mem_wcap(probes_o.rvfi_mem_wcap),
+    .rvfi_mem_is_cap(probes_o.rvfi_mem_is_cap),
+    .rvfi_ext_expanded_insn_valid(probes_o.rvfi_ext_expanded_insn_valid),
+    .rvfi_ext_expanded_insn(probes_o.rvfi_ext_expanded_insn),
+    .rvfi_valid(probes_o.rvfi_valid),
+    .rvfi_ext_nmi(probes_o.rvfi_ext_nmi),
+    .rvfi_ext_nmi_int(probes_o.rvfi_ext_nmi_int),
+    .rvfi_ext_pre_mip(probes_o.rvfi_ext_pre_mip),
+    .rvfi_ext_post_mip(probes_o.rvfi_ext_post_mip),
+    .rvfi_ext_debug_req(probes_o.rvfi_ext_debug_req),
+    .rvfi_ext_mcycle(probes_o.rvfi_ext_mcycle),
+    .rvfi_ext_ic_scr_key_valid(probes_o.rvfi_ext_ic_scr_key_valid),
+    .rvfi_rd_addr(probes_o.rvfi_rd_addr),
+    .rvfi_rd_wdata(probes_o.rvfi_rd_wdata),
+    .rvfi_pc_rdata(probes_o.rvfi_pc_rdata),
+    .rvfi_trap(probes_o.rvfi_trap),
+    .rvfi_ext_rf_wr_suppress(probes_o.rvfi_ext_rf_wr_suppress),
+    .rvfi_ext_mhpmcounters,
+    .rvfi_ext_mhpmcountersh,
+    .probe_misaligned_first_o(probes_o.misaligned_first),
+    .probe_misaligned_second_o(probes_o.misaligned_second),
+    .probe_misaligned_error_o(probes_o.misaligned_error),
+    .probe_m_mode_o(probes_o.m_mode),
+    .probe_mhpmcounter_o(probes_o.mhpmcounter),
+`endif
     .clk_i,
     .rst_ni,
     .test_en_i,

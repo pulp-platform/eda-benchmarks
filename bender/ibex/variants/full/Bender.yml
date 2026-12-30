@@ -70,7 +70,7 @@ sources:
       - main/vendor/lowrisc_ip/ip/prim/rtl
       - main/vendor/lowrisc_ip/ip/prim_generic/rtl
     defines:
-      RVFI: "true"
+      PULP_BENCHMARK_IBEX_TOP: ibex_full_synth
     files:
       - main/vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_scr.sv
       - main/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_ram_2p_pkg.sv
@@ -78,6 +78,8 @@ sources:
       - main/rtl/ibex_cheriot_ex.sv
       - main/rtl/ibex_tracer_pkg.sv
       - main/rtl/ibex_tracer.sv
+      - ibex_synth.sv
+      - ibex_full_synth.sv
       - main/rtl/ibex_top_tracing.sv
       - main/shared/rtl/bus.sv
       - main/shared/rtl/ram_2p.sv
