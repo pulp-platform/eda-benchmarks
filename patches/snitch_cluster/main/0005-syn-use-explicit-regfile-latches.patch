@@ -23,5 +23,5 @@
    end
 +`endif
  
-   for (genvar i = 0; i < NrReadPorts; i++) assign
+   logic [NumWords-1:0][DataWidth-1:0] read_mem;
  `ifdef VERILATOR

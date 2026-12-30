@@ -1,6 +1,6 @@
 --- a/hw/snitch/src/snitch_regfile_latch.sv
 +++ b/hw/snitch/src/snitch_regfile_latch.sv
-@@ -71,18 +74,22 @@
+@@ -73,18 +73,25 @@
    end
  
    always_latch begin
@@ -19,10 +19,13 @@
    end
  
 -  for (genvar i = 0; i < NrReadPorts; i++) assign rdata_o[i] = mem[raddr_i[i][AddrWidth-1:0]];
-+  for (genvar i = 0; i < NrReadPorts; i++) assign
++  logic [NumWords-1:0][DataWidth-1:0] read_mem;
 +`ifdef VERILATOR
-+    #1ps
++  always @(mem) read_mem <= mem;
++`else
++  assign read_mem = mem;
 +`endif
-+    rdata_o[i] = mem[raddr_i[i][AddrWidth-1:0]];
++
++  for (genvar i = 0; i < NrReadPorts; i++) assign rdata_o[i] = read_mem[raddr_i[i][AddrWidth-1:0]];
  
  endmodule

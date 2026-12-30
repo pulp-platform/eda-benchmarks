@@ -525,7 +525,7 @@ The package runs Hello World, 84 compliance programs, and Spike co-simulation. T
 
 #### ITA
 
-The package runs seven upstream standalone testcases and the identity testcase. HWPE benches are excluded. An explicit 1 ps delay on latch read outputs works around a race condition caused by Verilator treating nonblocking latch assignments as blocking assignments.
+The package runs seven upstream standalone testcases and the identity testcase. HWPE benches are excluded. A separate nonblocking assignment updates the latch read value to avoid a race in Verilator.
 
 #### MemPool
 
@@ -553,7 +553,7 @@ The package runs all 16 upstream one-channel traffic combinations. Upstream four
 
 #### Snitch Cluster
 
-The default and default-latch variants run 154 upstream runtime/ISA and kernel cases, including Python-verified kernels. The minimal variant runs 151 cases, excluding GELU, correlation, and K-means because it lacks floating-point divide/square-root hardware. A shared venv is created automatically for the Python verifiers. An explicit 1 ps delay on latch read outputs works around a race condition caused by Verilator treating nonblocking latch assignments as blocking assignments.
+The default and default-latch variants run 154 upstream runtime/ISA and kernel cases, including Python-verified kernels. The minimal variant runs 151 cases, excluding GELU, correlation, and K-means because it lacks floating-point divide/square-root hardware. A shared venv is created automatically for the Python verifiers. A separate nonblocking assignment updates the latch read value to avoid a race in Verilator.
 
 The Occamy variant aggregates 48 default clusters and has no simulation testbench.
 
