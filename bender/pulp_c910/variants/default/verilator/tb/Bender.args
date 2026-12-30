@@ -6,3 +6,5 @@ pulp_benchmark_pulp_c910
 simulation
 -t
 tech_cells_generic_exclude_deprecated
+-D
+PULP_BENCHMARK_PROBES=1

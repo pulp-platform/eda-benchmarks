@@ -1,0 +1,10 @@
+--- a/vendor/thead_openc910/smart_run/tests/cases/MMU/ct_mmu_basic.s
++++ b/vendor/thead_openc910/smart_run/tests/cases/MMU/ct_mmu_basic.s
+@@ -261,5 +261,6 @@
+ sfence.vma x0,x0
+ MMU_EN
+-MMU_SATP_PPN  0x40
++# c910_axi_wrap reserves 0x40000 for snoop evictions. Use the bus test's page table base.
++MMU_SATP_PPN  0x10400
+ MMU_SATP_ASID 0x1
+ 

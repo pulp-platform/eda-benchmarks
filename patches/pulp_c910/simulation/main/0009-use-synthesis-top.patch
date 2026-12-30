@@ -1,0 +1,180 @@
+--- a/vendor/thead_openc910/smart_run/logical/common/soc.v
++++ b/vendor/thead_openc910/smart_run/logical/common/soc.v
+@@ -247,62 +247,82 @@
+ `endif
+ 
+-cpu_sub_system_axi  x_cpu_sub_system_axi (
+-  .biu_pad_araddr        (biu_pad_araddr       ),
+-  .biu_pad_arburst       (biu_pad_arburst      ),
+-  .biu_pad_arcache       (biu_pad_arcache      ),
+-  .biu_pad_arid          (biu_pad_arid         ),
+-  .biu_pad_arlen         (biu_pad_arlen        ),
+-  .biu_pad_arlock        (biu_pad_arlock       ),
+-  .biu_pad_arprot        (biu_pad_arprot       ),
+-  .biu_pad_arsize        (biu_pad_arsize       ),
+-  .biu_pad_arvalid       (biu_pad_arvalid      ),
+-  .biu_pad_awaddr        (biu_pad_awaddr       ),
+-  .biu_pad_awburst       (biu_pad_awburst      ),
+-  .biu_pad_awcache       (biu_pad_awcache      ),
+-  .biu_pad_awid          (biu_pad_awid         ),
+-  .biu_pad_awlen         (biu_pad_awlen        ),
+-  .biu_pad_awlock        (biu_pad_awlock       ),
+-  .biu_pad_awprot        (biu_pad_awprot       ),
+-  .biu_pad_awsize        (biu_pad_awsize       ),
+-  .biu_pad_awvalid       (biu_pad_awvalid      ),
+-  .biu_pad_bready        (biu_pad_bready       ),
+-  .biu_pad_lpmd_b        (biu_pad_lpmd_b       ),
+-  .biu_pad_rready        (biu_pad_rready       ),
+-  .biu_pad_wdata         (biu_pad_wdata        ),
+-  .biu_pad_wid           (biu_pad_wid          ),
+-  .biu_pad_wlast         (biu_pad_wlast        ),
+-  .biu_pad_wstrb         (biu_pad_wstrb        ),
+-  .biu_pad_wvalid        (biu_pad_wvalid       ),
+-  .axim_clk_en           (axim_clk_en          ),
+-  .had_pad_jtg_tdo       (had_pad_jtg_tdo      ),
+-  .had_pad_jtg_tdo_en    (had_pad_jtg_tdo_en   ),
+-  .i_pad_jtg_tms         (i_pad_jtg_tms        ),
+-  .pad_biu_arready       (fifo_biu_arready     ),
+-  .pad_biu_awready       (pad_biu_awready      ),
+-  .pad_biu_bid           (pad_biu_bid          ),
+-  .pad_biu_bresp         (pad_biu_bresp        ),
+-  .pad_biu_bvalid        (pad_biu_bvalid       ),
+-  .pad_biu_rdata         (pad_biu_rdata        ),
+-  .pad_biu_rid           (pad_biu_rid          ),
+-  .pad_biu_rlast         (pad_biu_rlast        ),
+-  .pad_biu_rresp         ({2'b0,pad_biu_rresp} ),
+-  .pad_biu_rvalid        (pad_biu_rvalid       ),
+-  .pad_biu_wready        (pad_biu_wready       ),
+-  .pad_cpu_rst_b         (pad_cpu_rst_b        ),
+-  .pad_yy_dft_clk_rst_b  (pad_cpu_rst_b        ),
+-  .pad_had_jtg_tclk      (pad_had_jtg_tclk     ),
+-  .pad_had_jtg_tdi       (pad_had_jtg_tdi      ),
+-  .pad_had_jtg_trst_b    (pad_had_jtg_trst_b   ),
+-`ifdef PMU_LP_MODE_TEST
+-  .pmu_cpu_pwr_on         (pmu_cpu_pwr_on      ), 
+-  .pmu_cpu_iso_in         (pmu_cpu_iso_in      ), 
+-  .pmu_cpu_iso_out        (pmu_cpu_iso_out     ), 
+-  .pmu_cpu_save           (pmu_cpu_save        ), 
+-  .pmu_cpu_restore        (pmu_cpu_restore     ), 
+-`endif
+-  .per_clk               (per_clk              ),
+-  .pll_cpu_clk           (pll_cpu_clk      ),
+-  .xx_intc_vld           (xx_intc_vld          )
+-);
++`include "axi/typedef.svh"
++  typedef logic [39:0] addr_t;
++  typedef logic [127:0] data_t;
++  typedef logic [15:0] strb_t;
++  typedef logic [7:0] id_t;
++  typedef logic user_t;
++  `AXI_TYPEDEF_ALL(c910, addr_t, id_t, data_t, strb_t, user_t)
++
++  c910_req_t req;
++  c910_resp_t rsp;
++
++  wire [2:0] retire;
++  wire [191:0] writeback;
++
++  pulp_c910_synth dut (
++    .clk_i(pll_cpu_clk), .rst_ni(pad_cpu_rst_b), .rtc_i(1'b0),
++    .ipi_i(1'b0), .time_irq_i(1'b0),
++    .plic_hartx_mint_req_i('0), .plic_hartx_sint_req_i('0),
++    .debug_req_i(1'b0), .ext_int_i(xx_intc_vld),
++    .jtag_tck_i(pad_had_jtg_tclk), .jtag_tdi_i(pad_had_jtg_tdi),
++    .jtag_tms_i(i_pad_jtg_tms), .jtag_trst_ni(pad_had_jtg_trst_b),
++    .jtag_tdo_o(had_pad_jtg_tdo), .jtag_tdo_en_o(had_pad_jtg_tdo_en),
++    .probe_retire_o(retire), .probe_wb_o(writeback),
++    .axi_req_o(req), .axi_rsp_i(rsp)
++  );
++
++  assign biu_pad_lpmd_b = 2'b11;
++  assign biu_pad_araddr   = req.ar.addr;
++  assign biu_pad_arburst  = req.ar.burst;
++  assign biu_pad_arcache  = req.ar.cache;
++  assign biu_pad_arid     = req.ar.id;
++  assign biu_pad_arlen    = req.ar.len;
++  assign biu_pad_arlock   = req.ar.lock;
++  assign biu_pad_arprot   = req.ar.prot;
++  assign biu_pad_arsize   = req.ar.size;
++  assign biu_pad_arvalid  = req.ar_valid;
++  assign biu_pad_awaddr   = req.aw.addr;
++  assign biu_pad_awburst  = req.aw.burst;
++  assign biu_pad_awcache  = req.aw.cache;
++  assign biu_pad_awid     = req.aw.id;
++  assign biu_pad_awlen    = req.aw.len;
++  assign biu_pad_awlock   = req.aw.lock;
++  assign biu_pad_awprot   = req.aw.prot;
++  assign biu_pad_awsize   = req.aw.size;
++  assign biu_pad_awvalid  = req.aw_valid;
++  assign biu_pad_wdata    = req.w.data;
++  assign biu_pad_wlast    = req.w.last;
++  assign biu_pad_wstrb    = req.w.strb;
++  assign biu_pad_wvalid   = req.w_valid;
++  assign biu_pad_rready   = req.r_ready;
++  assign biu_pad_bready   = req.b_ready;
++
++  wid_for_axi4 i_wid_for_axi4 (
++    .per_clk(per_clk),
++    .pad_cpu_rst_b(pad_cpu_rst_b),
++    .biu_pad_awid(biu_pad_awid),
++    .biu_pad_awvalid(biu_pad_awvalid),
++    .pad_biu_awready(pad_biu_awready),
++    .biu_pad_wvalid(biu_pad_wvalid),
++    .pad_biu_wready(pad_biu_wready),
++    .biu_pad_wlast(biu_pad_wlast),
++    .biu_pad_wid(biu_pad_wid)
++  );
++
++  always_comb begin
++    rsp = '0;
++    rsp.ar_ready = fifo_biu_arready;
++    rsp.aw_ready = pad_biu_awready;
++    rsp.w_ready  = pad_biu_wready;
++    rsp.b_valid  = pad_biu_bvalid;
++    rsp.b.id     = pad_biu_bid;
++    rsp.b.resp   = pad_biu_bresp;
++    rsp.r_valid  = pad_biu_rvalid;
++    rsp.r.id     = pad_biu_rid;
++    rsp.r.data   = pad_biu_rdata;
++    rsp.r.last   = pad_biu_rlast;
++    rsp.r.resp   = pad_biu_rresp[1:0];
++  end
+ 
+ assign pad_cpu_rst_b = i_pad_rst_b;
+--- a/vendor/thead_openc910/smart_run/logical/tb/tb.v
++++ b/vendor/thead_openc910/smart_run/logical/tb/tb.v
+@@ -37,16 +37,10 @@
+ `define RTL_MEM             tb.x_soc.x_axi_slave128.x_f_spsram_large
+ 
+-`define CPU_TOP             tb.x_soc.x_cpu_sub_system_axi.x_rv_integration_platform.x_cpu_top
+-`define tb_retire0          `CPU_TOP.core0_pad_retire0
+-`define retire0_pc          `CPU_TOP.core0_pad_retire0_pc[39:0]
+-`define tb_retire1          `CPU_TOP.core0_pad_retire1
+-`define retire1_pc          `CPU_TOP.core0_pad_retire1_pc[39:0]
+-`define tb_retire2          `CPU_TOP.core0_pad_retire2
+-`define retire2_pc          `CPU_TOP.core0_pad_retire2_pc[39:0]
+-`define CPU_CLK             `CPU_TOP.pll_cpu_clk
+-`define CPU_RST             `CPU_TOP.pad_cpu_rst_b
+-`define clk_en              `CPU_TOP.axim_clk_en
+-`define CP0_RSLT_VLD        `CPU_TOP.x_ct_top_0.x_ct_core.x_ct_cp0_top.x_ct_cp0_iui.cp0_iu_ex3_rslt_vld
+-`define CP0_RSLT            `CPU_TOP.x_ct_top_0.x_ct_core.x_ct_cp0_top.x_ct_cp0_iui.cp0_iu_ex3_rslt_data[63:0]
++`define tb_retire0          `SOC_TOP.retire[0]
++`define tb_retire1          `SOC_TOP.retire[1]
++`define tb_retire2          `SOC_TOP.retire[2]
++`define CPU_CLK             `SOC_TOP.pll_cpu_clk
++`define CPU_RST             `SOC_TOP.pad_cpu_rst_b
++`define clk_en              `SOC_TOP.axim_clk_en
+ 
+ // `define APB_BASE_ADDR       40'h4000000000
+@@ -267,10 +261,5 @@
+     cpu_wvalid       <= `SOC_TOP.biu_pad_wvalid;
+     cpu_wstrb        <= `SOC_TOP.biu_pad_wstrb;
+-    // value0           <= `CPU_TOP.core0_pad_wb0_data[63:0];
+-    // value1           <= `CPU_TOP.core0_pad_wb1_data[63:0];
+-    // value2           <= `CPU_TOP.core0_pad_wb2_data[63:0];
+-    value0              <= `CPU_TOP.x_ct_top_0.x_ct_core.x_ct_iu_top.x_ct_iu_rbus.rbus_pipe0_wb_data[63:0];
+-    value1              <= `CPU_TOP.x_ct_top_0.x_ct_core.x_ct_iu_top.x_ct_iu_rbus.rbus_pipe1_wb_data[63:0];
+-    value2              <= `CPU_TOP.x_ct_top_0.x_ct_core.x_ct_lsu_top.x_ct_lsu_ld_wb.ld_wb_preg_data_sign_extend[63:0];
++    {value2, value1, value0} <= `SOC_TOP.writeback;
+   end
+   

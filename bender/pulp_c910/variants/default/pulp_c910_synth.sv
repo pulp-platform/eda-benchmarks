@@ -33,6 +33,10 @@ module pulp_c910_synth (
   output logic          jtag_tdo_o,
   output logic          jtag_tdo_en_o,
   input  logic          jtag_trst_ni,
+`ifdef PULP_BENCHMARK_PROBES
+  output logic [2:0]   probe_retire_o,
+  output logic [191:0] probe_wb_o,
+`endif
   output c910_axi_req_t axi_req_o,
   input  c910_axi_rsp_t axi_rsp_i
 );
@@ -50,6 +54,10 @@ module pulp_c910_synth (
     .axi_req_t (c910_axi_req_t),
     .axi_rsp_t (c910_axi_rsp_t)
   ) i_c910_axi_wrap (
+`ifdef PULP_BENCHMARK_PROBES
+    .probe_retire_o,
+    .probe_wb_o,
+`endif
     .clk_i,
     .rst_ni,
     .rtc_i,

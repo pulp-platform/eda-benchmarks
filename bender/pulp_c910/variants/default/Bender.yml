@@ -8,7 +8,7 @@ dependencies:
   pulp-c910: { path: "main" }
 
 sources:
-  - target: synthesis
+  - target: any(synthesis, simulation)
     include_dirs:
       - ../../dependencies/axi/include
     files:

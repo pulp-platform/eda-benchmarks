@@ -1,0 +1,236 @@
+--- a/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/iu/rtl/ct_iu_rbus.v
++++ b/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/iu/rtl/ct_iu_rbus.v
+@@ -16,4 +16,7 @@
+ // &ModuleBeg; @25
+ module ct_iu_rbus(
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++`endif
+   alu_rbus_ex1_pipe0_data,
+   alu_rbus_ex1_pipe0_data_vld,
+@@ -92,4 +95,7 @@
+   vfpu_iu_ex2_pipe7_mfvr_preg
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [127:0] probe_wb_o;
++`endif
+ 
+ // &Ports; @26
+@@ -656,4 +662,7 @@
+ 
+ // &ModuleEnd; @343
++`ifdef PULP_BENCHMARK_PROBES
++assign probe_wb_o = {rbus_pipe1_wb_data, rbus_pipe0_wb_data};
++`endif
+ endmodule
+ 
+--- a/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/iu/rtl/ct_iu_top.v
++++ b/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/iu/rtl/ct_iu_top.v
+@@ -16,4 +16,7 @@
+ // &ModuleBeg; @24
+ module ct_iu_top(
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++`endif
+   cp0_iu_div_entry_disable,
+   cp0_iu_div_entry_disable_clr,
+@@ -266,4 +269,7 @@
+   vfpu_iu_ex2_pipe7_mfvr_preg
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [127:0] probe_wb_o;
++`endif
+ 
+ // &Ports; @25
+@@ -1179,4 +1185,7 @@
+ // &Instance("ct_iu_rbus", "x_ct_iu_rbus"); @48
+ ct_iu_rbus  x_ct_iu_rbus (
++`ifdef PULP_BENCHMARK_PROBES
++  .probe_wb_o (probe_wb_o),
++`endif
+   .alu_rbus_ex1_pipe0_data           (alu_rbus_ex1_pipe0_data          ),
+   .alu_rbus_ex1_pipe0_data_vld       (alu_rbus_ex1_pipe0_data_vld      ),
+--- a/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/cpu/rtl/ct_core.v
++++ b/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/cpu/rtl/ct_core.v
+@@ -21,4 +21,7 @@
+   parameter LFB_DATA_ENTRY = 8
+ )(
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++`endif
+   biu_cp0_apb_base,
+   biu_cp0_cmplt,
+@@ -482,4 +485,7 @@
+   rtu_yy_xx_retire2
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [191:0] probe_wb_o;
++`endif
+ 
+ //&Ports("compare", "../../../gen_rtl/cpu/rtl/core_golden_port.v");
+@@ -3484,4 +3490,7 @@
+ // &Instance("ct_iu_top"); @57
+ ct_iu_top  x_ct_iu_top (
++`ifdef PULP_BENCHMARK_PROBES
++  .probe_wb_o (probe_wb_o[127:0]),
++`endif
+   .cp0_iu_div_entry_disable            (cp0_iu_div_entry_disable           ),
+   .cp0_iu_div_entry_disable_clr        (cp0_iu_div_entry_disable_clr       ),
+@@ -5187,4 +5196,7 @@
+ 
+ // &ModuleEnd; @91
++`ifdef PULP_BENCHMARK_PROBES
++assign probe_wb_o[191:128] = lsu_idu_wb_pipe3_wb_preg_data;
++`endif
+ endmodule
+ 
+--- a/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/cpu/rtl/ct_top.v
++++ b/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/cpu/rtl/ct_top.v
+@@ -21,4 +21,7 @@
+   parameter LFB_DATA_ENTRY = 8
+ )(
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++`endif
+   biu_pad_acready,
+   biu_pad_araddr,
+@@ -131,4 +134,7 @@
+   x_regs_serial_data
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [191:0] probe_wb_o;
++`endif
+ 
+ // &Ports("compare", "../../../gen_rtl/cpu/rtl/top_golden_port.v"); @28
+@@ -877,4 +883,7 @@
+ // &Instance("ct_core"); @40
+ ct_core  x_ct_core (
++`ifdef PULP_BENCHMARK_PROBES
++  .probe_wb_o (probe_wb_o),
++`endif
+   .biu_cp0_apb_base                     (biu_cp0_apb_base                    ),
+   .biu_cp0_cmplt                        (biu_cp0_cmplt                       ),
+--- a/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/cpu/rtl/openC910.v
++++ b/vendor/thead_openc910/C910_RTL_FACTORY/gen_rtl/cpu/rtl/openC910.v
+@@ -35,4 +35,7 @@
+ 
+ module openC910(
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++`endif
+   axim_clk_en,
+   biu_pad_araddr,
+@@ -133,4 +136,7 @@
+   plic_hartx_sint_req_i
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [191:0] probe_wb_o;
++`endif
+ 
+ // &Ports("compare", "../../../gen_rtl/cpu/rtl/mp_top_golden_port.v"); @42
+@@ -870,4 +876,7 @@
+ // &Instance("ct_top", "x_ct_top_0"); @97
+ ct_top  x_ct_top_0 (
++`ifdef PULP_BENCHMARK_PROBES
++  .probe_wb_o (probe_wb_o),
++`endif
+   .biu_pad_acready         (      ),
+   .biu_pad_araddr          (ibiu0_pad_araddr       ),
+--- a/vendor/thead_openc910/smart_run/logical/common/rv_integration_platform.v
++++ b/vendor/thead_openc910/smart_run/logical/common/rv_integration_platform.v
+@@ -19,4 +19,7 @@
+ ///////////////////////////////////////////////////
+ (
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++`endif
+   axim_clk_en                              ,
+   pad_biu_arready                          ,
+@@ -127,4 +130,7 @@
+   had_pad_jtg_tdo_en
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [191:0] probe_wb_o;
++`endif
+ 
+ 
+@@ -353,4 +359,7 @@
+ ///////////////////////////////////////////////////
+ openC910 x_cpu_top(
++`ifdef PULP_BENCHMARK_PROBES
++  .probe_wb_o (probe_wb_o),
++`endif
+     .axim_clk_en                                  (axim_clk_en                              ),
+     .pad_biu_arready                              (pad_biu_arready                          ),
+--- a/vendor/thead_openc910/smart_run/logical/common/cpu_sub_system_axi.v
++++ b/vendor/thead_openc910/smart_run/logical/common/cpu_sub_system_axi.v
+@@ -23,4 +23,8 @@
+ ///////////////////////////////////////////////////
+ (
++`ifdef PULP_BENCHMARK_PROBES
++  probe_wb_o,
++  probe_retire_o,
++`endif
+   axim_clk_en                              ,
+   pad_biu_arready                          ,
+@@ -90,4 +94,8 @@
+   biu_pad_lpmd_b
+ );
++`ifdef PULP_BENCHMARK_PROBES
++output wire [191:0] probe_wb_o;
++output wire [2:0] probe_retire_o;
++`endif
+ 
+ 
+@@ -232,4 +240,7 @@
+ ///////////////////////////////////////////////////
+ rv_integration_platform  x_rv_integration_platform (
++`ifdef PULP_BENCHMARK_PROBES
++  .probe_wb_o (probe_wb_o),
++`endif
+     .axim_clk_en                                  (axim_clk_en                              ),
+     .pad_biu_arready                              (pad_biu_arready                          ),
+@@ -304,11 +315,23 @@
+     .core0_pad_lpmd_b                             (core0_pad_lpmd_b                         ),
+     .core0_pad_mstatus                            (                                         ),
++`ifdef PULP_BENCHMARK_PROBES
++    .core0_pad_retire0 (probe_retire_o[0]),
++`else
+     .core0_pad_retire0                            (                                         ),
++`endif
+ //    .core0_pad_retire0_iid                        (                                         ),
+     .core0_pad_retire0_pc                         (                                         ),
++`ifdef PULP_BENCHMARK_PROBES
++    .core0_pad_retire1 (probe_retire_o[1]),
++`else
+     .core0_pad_retire1                            (                                         ),
++`endif
+ //    .core0_pad_retire1_iid                        (                                         ),
+     .core0_pad_retire1_pc                         (                                         ),
++`ifdef PULP_BENCHMARK_PROBES
++    .core0_pad_retire2 (probe_retire_o[2]),
++`else
+     .core0_pad_retire2                            (                                         ),
++`endif
+ //    .core0_pad_retire2_iid                        (                                         ),
+     .core0_pad_retire2_pc                         (                                         ),
+--- a/hw/c910_axi_wrap.sv
++++ b/hw/c910_axi_wrap.sv
+@@ -55,4 +55,8 @@
+   input  logic        jtag_trst_ni,
+   // AXI interface
++`ifdef PULP_BENCHMARK_PROBES
++  output logic [2:0]   probe_retire_o,
++  output logic [191:0] probe_wb_o,
++`endif
+   output axi_req_t    axi_req_o,
+   input  axi_rsp_t    axi_rsp_i
+@@ -82,4 +86,8 @@
+ 
+   cpu_sub_system_axi cpu_sub_system_axi_i (
++`ifdef PULP_BENCHMARK_PROBES
++    .probe_retire_o,
++    .probe_wb_o,
++`endif
+     .axim_clk_en          ( '1                          ),
+     .pad_biu_arready      ( c910_axi_rsp.ar_ready       ),
