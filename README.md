@@ -469,6 +469,11 @@ Make's -j shares a worker limit across C++ compilation and testcase execution fo
 Under `<design>/variants/<variant>/`, `build/verilator/<testbench>/` contains generated C++, object files, and the simulation executable. `logs/verilator/<testbench>/` contains `build.log` and a `<testcase>/` subdirectory for each testcase containing `run.log` and generated outputs. Benches without a testcase list write their `run.log` and outputs directly into `logs/verilator/<testbench>/`. Existing build and log directories are backed up with timestamps.
 
 
+### Post-synthesis simulation
+
+Synthesis omits optional simulation probes by default. Set `PROBES=1` to retain them. RTL simulation enables the probes through the testbench file lists.
+
+
 ### Testbenches
 
 In the exported package, build and runtime settings live under `<design>/variants/<variant>/verilator/<testbench>/`:
@@ -566,13 +571,6 @@ The package runs all 155 programs from the three upstream CTest suites. The ille
 The package runs eleven dedicated upstream sequences, each with two seeds, against the PULP synthesis wrapper. Tests for passthrough, alerts, and TileLink integrity are excluded because those interfaces are absent from the PULP integration. Functional coverage is disabled.
 
 OpenTitan's verification environment is adapted to the PULP register bus using `tlul_adapter_reg`, with register and agent configuration for three chip selects. Compatibility patches work around Verilator's inherited weighted constraints and high-impedance writes through virtual interfaces, using per-lane output enables for the latter.
-
-
-## Post-synthesis simulation
-
-Work in progress.
-
-For CVA6, setting `PRUNE_RVFI=1` omits the `rvfi_probes_o` output and its probe logic during RTL elaboration. The default, `PRUNE_RVFI=0`, retains the output.
 
 
 ## Limitations

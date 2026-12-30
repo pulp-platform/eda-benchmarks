@@ -6,10 +6,4 @@
   exit 2
 }
 
-export BENCH_PRUNE_RVFI=${BENCH_PRUNE_RVFI:-0}
-[[ $BENCH_PRUNE_RVFI == 0 || $BENCH_PRUNE_RVFI == 1 ]] || {
-  printf 'PRUNE_RVFI must be 0 or 1\n' >&2
-  exit 2
-}
-
 source "$common_dir/openroad-launcher.sh"

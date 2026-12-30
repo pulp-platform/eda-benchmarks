@@ -13,8 +13,8 @@ proc read_slang_args {path} {
         }
         close $file
     }
-    if {[info exists ::env(BENCH_PRUNE_RVFI)] && $::env(BENCH_PRUNE_RVFI) eq "1"} {
-        lappend args -DPULP_BENCHMARK_PRUNE_RVFI
+    if {[info exists ::env(BENCH_PROBES)] && $::env(BENCH_PROBES) eq "1"} {
+        lappend args -DPULP_BENCHMARK_PROBES
     }
     return $args
 }

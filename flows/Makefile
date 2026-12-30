@@ -23,7 +23,13 @@ INTRA_THREADS ?=
 AST ?= 0
 CHECK ?= 0
 BLIF ?= 1
-PRUNE_RVFI ?= 0
+PROBES ?= 0
+ifneq ($(PROBES),0)
+ifneq ($(PROBES),1)
+$(error PROBES must be 0 or 1)
+endif
+endif
+export BENCH_PROBES := $(PROBES)
 VERILATOR_COMMAND ?=
 VERILATOR_MODE ?= all
 ifeq ($(filter $(VERILATOR_MODE),all build run),)
@@ -58,11 +64,11 @@ selected_techs = $(if $(TECH),$(filter $(TECH),$(call flow_techs,$(1))),$(call f
 yosys_env = BENCH_FULLY_FLATTEN='$(YOSYS_FULLY_FLATTEN)' BENCH_FUSEMACC='$(FUSEMACC)' \
     BENCH_YOSYS_SYNTH='$(YOSYS_SYNTH)' BENCH_YOSYS_BOOTH='$(YOSYS_BOOTH)' \
     BENCH_CHECK='$(CHECK)' BENCH_BLIF='$(BLIF)' \
-    BENCH_PRUNE_RVFI='$(PRUNE_RVFI)' YOSYS_COMMAND='$(YOSYS_COMMAND)'
+    YOSYS_COMMAND='$(YOSYS_COMMAND)'
 aig-map_env = YOSYS_COMMAND='$(YOSYS_COMMAND)' ABC_COMMAND='$(ABC_COMMAND)' \
     AIG_SOURCE='$(AIG_SOURCE)' AIG_MAP_MODE='$(AIG_MAP_MODE)'
 repair-netlist_env = OPENROAD_COMMAND='$(OPENROAD_COMMAND)' NETLIST_SOURCE='$(NETLIST_SOURCE)'
-syn_env = BENCH_PRUNE_RVFI='$(PRUNE_RVFI)' BENCH_FUSEMACC='$(FUSEMACC)' \
+syn_env = BENCH_FUSEMACC='$(FUSEMACC)' \
     OPENROAD_COMMAND='$(OPENROAD_COMMAND)' BENCH_SYN_ADDER='$(SYN_ADDER)' \
     BENCH_SYN_MULTIPLIER='$(SYN_MULTIPLIER)' BENCH_SYN_RCA_THRESHOLD='$(SYN_RCA_THRESHOLD)'
 
@@ -79,24 +85,24 @@ SELECTED_VERILATOR_GOALS = $(foreach target,$(SELECTED_DESIGNS),$(foreach test,$
 
 help:
 	@printf '%s\n' \
-	  '  make elaborate [DESIGN=<design.variant>] [AST=0] [YOSYS_FULLY_FLATTEN=0]' \
+	  '  make elaborate [DESIGN=<design.variant>] [AST=0] [PROBES=0] [YOSYS_FULLY_FLATTEN=0]' \
 	  '                 [INTRA_THREADS=<count>]' \
 	  '                 [YOSYS_COMMAND=yosys]' \
 	  '  make yosys [DESIGN=<design.variant>] [TECH=<technology>]' \
 	  '             [INTRA_THREADS=<count>] [YOSYS_COMMAND=yosys] [CHECK=0] [BLIF=1]' \
-	  '             [PRUNE_RVFI=0] [YOSYS_FULLY_FLATTEN=0] [YOSYS_SYNTH=""] [FUSEMACC=1]' \
+	  '             [PROBES=0] [YOSYS_FULLY_FLATTEN=0] [YOSYS_SYNTH=""] [FUSEMACC=1]' \
 	  '             [YOSYS_BOOTH=0]' \
 	  '  make syn [DESIGN=<design.variant>] [TECH=<technology>] [OPENROAD_COMMAND=openroad]' \
 	  '           [INTRA_THREADS=1] [SYN_ADDER=han_carlson] [SYN_MULTIPLIER=wallace]' \
 	  '           [SYN_RCA_THRESHOLD=4]' \
-	  '           [FUSEMACC=1] [PRUNE_RVFI=0]' \
+	  '           [FUSEMACC=1] [PROBES=0]' \
 	  '  make syn-aig [DESIGN=<design.variant>] [OPENROAD_COMMAND=openroad]' \
 	  '               [INTRA_THREADS=1] [SYN_ADDER=han_carlson] [SYN_MULTIPLIER=wallace]' \
 	  '               [SYN_RCA_THRESHOLD=4]' \
-	  '               [FUSEMACC=1] [PRUNE_RVFI=0]' \
+	  '               [FUSEMACC=1] [PROBES=0]' \
 	  '  make yosys-aig [DESIGN=<design.variant>] [YOSYS_COMMAND=yosys]' \
 	  '                 [INTRA_THREADS=<count>] [YOSYS_SYNTH=""] [FUSEMACC=1]' \
-	  '                 [YOSYS_BOOTH=0] [PRUNE_RVFI=0]' \
+	  '                 [YOSYS_BOOTH=0] [PROBES=0]' \
 	  '  make aig-opt [DESIGN=<design.variant>] AIG_SOURCE=<directory> [AIG_OUTPUT=<directory>]' \
 	  '               [ABC_COMMAND=yosys-abc]' \
 	  '  make aig-map [DESIGN=<design.variant>] [TECH=<technology>] AIG_SOURCE=<directory>' \
@@ -165,7 +171,7 @@ check-design-selection:
 $(YOSYS_AIG_GOALS): yosys-aig-%: | check-design-selection
 	@BENCH_DESIGN='$*' BENCH_TOP='$($*.TOP)' BENCH_INTRA_THREADS='$(INTRA_THREADS)' \
 	 BENCH_FUSEMACC='$(FUSEMACC)' BENCH_YOSYS_SYNTH='$(YOSYS_SYNTH)' BENCH_YOSYS_BOOTH='$(YOSYS_BOOTH)' \
-	 BENCH_PRUNE_RVFI='$(PRUNE_RVFI)' YOSYS_COMMAND='$(YOSYS_COMMAND)' ./common/yosys-aig.sh
+	 YOSYS_COMMAND='$(YOSYS_COMMAND)' ./common/yosys-aig.sh
 
 $(SYN_AIG_GOALS): syn-aig-%: | check-design-selection
 	@BENCH_DESIGN='$*' BENCH_TOP='$($*.TOP)' BENCH_INTRA_THREADS='$(INTRA_THREADS)' \
