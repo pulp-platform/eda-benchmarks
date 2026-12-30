@@ -53,6 +53,7 @@ proc export_aig {top} {
 
 proc map_cells {} {
     syn::map_sequentials_cmd
+    syn::opt_cmd
     syn::map_combinationals_cmd
     syn::gate_fuse_opt_cmd
     syn::stats
