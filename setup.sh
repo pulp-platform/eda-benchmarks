@@ -176,6 +176,9 @@ map_entry() {
   elif [[ $source == "$main_root"/* ]]; then
     relative=${source#"$main_root"/}
     destination="$output/$family/main/$relative"
+  elif [[ $source == "$root/bender/$family/common/"* ]]; then
+    relative=${source#"$root/bender/$family/common/"}
+    destination="$variant_output/$relative"
   elif [[ $source == "$root/support"/* ]]; then
     relative=${source#"$root/support"/}
     destination="$output/$family/support/$relative"

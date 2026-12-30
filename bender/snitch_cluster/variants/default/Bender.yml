@@ -9,8 +9,12 @@ dependencies:
 
 sources:
   - target: synthesis
+    include_dirs:
+      - include
     files:
+      - snitch_cores.sv
       - snitch_cluster_synth.sv
+      - snitch_cluster_default_synth.sv
   - target: simulation
     include_dirs:
       - ../../../../testbenches/snitch_cluster/variants/default/data/host

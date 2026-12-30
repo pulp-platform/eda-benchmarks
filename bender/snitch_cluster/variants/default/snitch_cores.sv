@@ -1,0 +1,1 @@
+../../common/snitch_cores.sv

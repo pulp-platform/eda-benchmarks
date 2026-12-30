@@ -9,6 +9,9 @@ dependencies:
 
 sources:
   - target: synthesis
+    include_dirs:
+      - include
     files:
+      - snitch_cores.sv
       - snitch_cluster_synth.sv
       - snitch_cluster_occamy_synth.sv

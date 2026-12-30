@@ -1,0 +1,123 @@
+--- a/hw/snitch_cluster/src/snitch_cluster.sv
++++ b/hw/snitch_cluster/src/snitch_cluster.sv
+@@ -226,6 +226,9 @@
+   localparam type tcdm_dma_req_t = `TCDM_REQ_STRUCT(WideDataWidth, TCDMAddrWidth, 1),
+   localparam type tcdm_dma_rsp_t = `TCDM_RSP_STRUCT(WideDataWidth)
+ ) (
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
++  `include "snitch_core_ports.svh"
++`else
+   /// System clock. If `IsoCrossing` is enabled this port is the _fast_ clock.
+   /// The slower, half-frequency clock, is derived internally.
+   input  logic                                    clk_i,
+@@ -308,6 +311,7 @@
+   /// Direct compute access (DCA) interface.
+   input  dca_req_t dca_req_i,
+   output dca_rsp_t dca_rsp_o
++`endif
+ );
+   // ---------
+   // Constants
+@@ -545,6 +549,7 @@
+     acc_rsp_t       acc_rsp;
+     ptw_rsp_t [1:0] ptw_rsp;
+   } hive_rsp_t;
++`ifndef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
+ 
+   // ---------------------------
+   // Cluster-internal Addressing
+@@ -574,10 +579,12 @@
+   assign cluster_start_address = cluster_base_addr_i;
+   assign cluster_end_address = cluster_start_address + cluster_base_offset_i;
+ 
++`endif
+   localparam addr_t TCDMAliasStart = AliasRegionBase & TCDMMask;
+   localparam addr_t TCDMAliasEnd   = (TCDMAliasStart + TCDMSizeNapotRounded) & TCDMMask;
+ 
+   localparam addr_t BootromAliasStart = TCDMAliasEnd;
++`ifndef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
+   localparam addr_t BootromAliasEnd   = BootromAliasStart + BootromSize * 1024;
+ 
+   localparam addr_t PeriphAliasStart = IntBootromEnable ? BootromAliasEnd : TCDMAliasEnd;
+@@ -1047,9 +1054,18 @@
+ 
+     tcdm_req_t [TcdmPorts-1:0] tcdm_req_wo_user;
+ 
++`else
++    localparam int unsigned i = `PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX;
++`endif
+     parameter logic [31:0] BootAddrInternal = (AliasRegionEnable & IntBootromEnable) ?
+                                                 BootromAliasStart : BootAddr;
+ 
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_CLUSTER_ONLY
++    snitch_core_boundary #(
++      .Xdma     (IsaCfg[i].Xdma),
++      .NumPorts (TcdmPorts)
++    ) i_snitch_cc (
++`else
+     snitch_cc #(
+       .AddrWidth (PhysicalAddrWidth),
+       .DataWidth (NarrowDataWidth),
+@@ -1115,6 +1131,11 @@
+       .CollectiveWidth (CollectiveWidth),
+       .EnableDca (EnableDca)  
+     ) i_snitch_cc (
++`endif
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
++      .*
++    );
++`else
+       .clk_i,
+       .clk_d2_i (clk_d2),
+       .rst_ni,
+@@ -1698,4 +1719,5 @@
+   // DcaDataWidth could potentially be < WideDataWidth, but for now we don't allow this
+   `ASSERT_INIT(CheckDcaDataWidth, DcaDataWidth == WideDataWidth)
+ 
++`endif
+ endmodule
+--- a/hw/snitch_cluster/src/snitch_cluster_wrapper.sv
++++ b/hw/snitch_cluster/src/snitch_cluster_wrapper.sv
+@@ -2,9 +2,17 @@
+ // Solderpad Hardware License, Version 0.51, see LICENSE for details.
+ // SPDX-License-Identifier: SHL-0.51
+ 
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
++module `PULP_BENCHMARK_SNITCH_CLUSTER_CORE_MODULE
++`else
+ module snitch_cluster_wrapper
++`endif
+   import snitch_cluster_wrapper_pkg::*;
+ (
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
++  `include "snitch_core_ports.svh"
++);
++`else
+   input  logic                                    clk_i,
+   input  logic                                    rst_ni,
+   input  logic [NrCores-1:0]                      debug_req_i,
+@@ -174,6 +182,7 @@
+   end
+ 
+   // Snitch cluster under test.
++`endif
+   snitch_cluster #(
+     .PhysicalAddrWidth        (AddrWidth),
+     .NarrowDataWidth          (NarrowDataWidth),
+@@ -273,6 +282,10 @@
+     .EnableDca                (EnableDca),
+     .DcaDataWidth             (DcaDataWidth)
+   ) i_cluster (
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_CORE_INDEX
++    .*
++  );
++`else
+     .clk_i,
+     .rst_ni,
+     .debug_req_i              (debug_req_int),
+@@ -315,4 +328,5 @@
+     .dca_rsp_o                (dca_rsp_int)
+   );
+ 
++`endif
+ endmodule

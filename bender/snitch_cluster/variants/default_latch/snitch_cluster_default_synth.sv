@@ -1,0 +1,1 @@
+../../common/snitch_cluster_default_synth.sv
