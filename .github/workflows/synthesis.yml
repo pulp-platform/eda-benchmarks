@@ -57,6 +57,9 @@ jobs:
           - opope.default
           - pulp_c910.default
           - ita.default
+          - snitch_cluster.minimal
+          - snitch_cluster.default
+          - snitch_cluster.default_latch
     uses: ./.github/workflows/synthesis-target.yml
     with:
       target: ${{ matrix.target }}
