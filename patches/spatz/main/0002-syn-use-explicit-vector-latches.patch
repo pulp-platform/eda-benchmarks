@@ -1,6 +1,6 @@
 --- a/hw/ip/spatz/src/vregfile.sv
 +++ b/hw/ip/spatz/src/vregfile.sv
-@@ -95,10 +95,16 @@
+@@ -95,10 +95,21 @@
    /* verilator lint_off NOLATCH */
    for (genvar vreg = 0; vreg < NrWords; vreg++) begin: gen_write_mem
      for (genvar b = 0; b < WordWidth/8; b++) begin: gen_word
@@ -8,6 +8,11 @@
 +      bench_latch_high #(.WIDTH(8)) i_byte_latch (
 +        .clk_i(col_clk[vreg][b]), .d_i(wdata_q[b*8 +: 8]), .q_o(mem[vreg][b])
 +      );
++`elsif VERILATOR
++      logic [7:0] latched, read_q;
++      always_latch if (col_clk[vreg][b]) latched = wdata_q[b*8 +: 8];
++      always @(latched) read_q <= latched;
++      assign mem[vreg][b] = read_q;
 +`else
        always_latch begin
          if (col_clk[vreg][b])

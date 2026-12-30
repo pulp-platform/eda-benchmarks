@@ -1,6 +1,6 @@
 --- a/src/snitch_icache_l0.sv
 +++ b/src/snitch_icache_l0.sv
-@@ -156,6 +156,11 @@
+@@ -156,6 +156,16 @@
          .clk_o     (clk_vld         )
        );
        // Data Array
@@ -8,11 +8,16 @@
 +      bench_latch_high #(.WIDTH(CFG.LINE_WIDTH)) i_data_latch (
 +        .clk_i(clk_vld), .d_i(out_rsp_data_i), .q_o(data[i])
 +      );
++`elsif VERILATOR
++      logic [CFG.LINE_WIDTH-1:0] latched, read_q;
++      always_latch if (clk_vld) latched = out_rsp_data_i;
++      always @(latched) read_q <= latched;
++      assign data[i] = read_q;
 +`else
        /* verilator lint_off NOLATCH */
        /* verilator lint_off COMBDLY */
        always_latch begin
-@@ -165,6 +170,7 @@
+@@ -165,6 +175,7 @@
        end
        /* verilator lint_on COMBDLY */
        /* verilator lint_on NOLATCH */

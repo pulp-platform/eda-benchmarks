@@ -1,11 +1,15 @@
 --- a/src/rtl/tc_clk.sv
 +++ b/src/rtl/tc_clk.sv
-@@ -43,11 +43,15 @@
+@@ -43,11 +43,19 @@
  );
  
    logic clk_en;
 +`ifdef PULP_BENCHMARK_SYN
 +  bench_latch_low i_gate_latch (.clk_i, .d_i(en_i | test_en_i), .q_o(clk_en));
++`elsif VERILATOR
++  logic clk_en_latched;
++  always_latch if (!clk_i) clk_en_latched = en_i | test_en_i;
++  always @(clk_en_latched) clk_en <= clk_en_latched;
 +`else
    /* verilator lint_off COMBDLY */
    always_latch begin

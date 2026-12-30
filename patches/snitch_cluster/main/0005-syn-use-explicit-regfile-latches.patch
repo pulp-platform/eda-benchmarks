@@ -15,9 +15,9 @@
 +  end
 +`else
    always_latch begin
-     if (ZeroRegZero) mem[0] <= '0;
- 
-@@ -84,6 +94,7 @@
+ `ifdef VERILATOR
+     if (ZeroRegZero) mem[0] = '0;
+@@ -92,6 +102,7 @@
        end
      end
    end

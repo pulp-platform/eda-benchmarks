@@ -1,11 +1,15 @@
 --- a/bhv/cv32e40p_sim_clock_gate.sv
 +++ b/bhv/cv32e40p_sim_clock_gate.sv
-@@ -21,9 +21,13 @@
+@@ -21,9 +21,17 @@
  
    logic clk_en;
  
 +`ifdef PULP_BENCHMARK_SYN
 +  bench_latch_low i_gate_latch (.clk_i, .d_i(en_i | scan_cg_en_i), .q_o(clk_en));
++`elsif VERILATOR
++  logic clk_en_latched;
++  always_latch if (!clk_i) clk_en_latched = en_i | scan_cg_en_i;
++  always @(clk_en_latched) clk_en <= clk_en_latched;
 +`else
    always_latch begin
      if (clk_i == 1'b0) clk_en <= en_i | scan_cg_en_i;

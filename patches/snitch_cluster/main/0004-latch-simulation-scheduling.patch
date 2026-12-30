@@ -1,18 +1,24 @@
 --- a/hw/snitch/src/snitch_regfile_latch.sv
 +++ b/hw/snitch/src/snitch_regfile_latch.sv
-@@ -73,18 +73,25 @@
+@@ -73,18 +73,33 @@
    end
  
    always_latch begin
--    if (ZeroRegZero) mem[0] = '0;
++`ifdef VERILATOR
+     if (ZeroRegZero) mem[0] = '0;
++`else
 +    if (ZeroRegZero) mem[0] <= '0;
++`endif
  
      for (int unsigned i = ZeroRegZero; i < NumWords; i++) begin : gen_read_words
        for (int unsigned j = 0; j < NrWritePorts; j++) begin : gen_read_ports
          if (mem_clocks[i]) begin
            // TODO(zarubaf) generalize to more than 1 read port
--          mem[i] = wdata_q[j];
++`ifdef VERILATOR
+           mem[i] = wdata_q[j];
++`else
 +          mem[i] <= wdata_q[j];
++`endif
          end
        end
      end

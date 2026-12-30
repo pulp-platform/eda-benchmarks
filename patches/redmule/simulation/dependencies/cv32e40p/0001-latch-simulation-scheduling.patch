@@ -1,0 +1,41 @@
+--- a/rtl/cv32e40p_register_file_latch.sv
++++ b/rtl/cv32e40p_register_file_latch.sv
+@@ -115,12 +115,32 @@
+   //-- READ : Read address decoder RAD
+   //-----------------------------------------------------------------------------
++  logic [DATA_WIDTH-1:0] read_mem [NUM_WORDS];
++  logic [DATA_WIDTH-1:0] read_mem_fp [NUM_FP_WORDS];
++`ifdef VERILATOR
++  for (genvar word = 0; word < NUM_WORDS; word++) begin : gen_read_mem
++    logic [DATA_WIDTH-1:0] read_q;
++    always @(mem[word]) read_q <= mem[word];
++    assign read_mem[word] = read_q;
++  end
++  if (FPU && !PULP_ZFINX) begin : gen_fp
++    for (genvar word = 0; word < NUM_FP_WORDS; word++) begin : gen_read_mem
++      logic [DATA_WIDTH-1:0] read_q;
++      always @(mem_fp[word]) read_q <= mem_fp[word];
++      assign read_mem_fp[word] = read_q;
++    end
++  end
++`else
++  assign read_mem = mem;
++  assign read_mem_fp = mem_fp;
++`endif
++
+   if (FPU == 1 && PULP_ZFINX == 0) begin
+-    assign rdata_a_o = raddr_a_i[5] ? mem_fp[raddr_a_i[4:0]] : mem[raddr_a_i[4:0]];
+-    assign rdata_b_o = raddr_b_i[5] ? mem_fp[raddr_b_i[4:0]] : mem[raddr_b_i[4:0]];
+-    assign rdata_c_o = raddr_c_i[5] ? mem_fp[raddr_c_i[4:0]] : mem[raddr_c_i[4:0]];
++    assign rdata_a_o = raddr_a_i[5] ? read_mem_fp[raddr_a_i[4:0]] : read_mem[raddr_a_i[4:0]];
++    assign rdata_b_o = raddr_b_i[5] ? read_mem_fp[raddr_b_i[4:0]] : read_mem[raddr_b_i[4:0]];
++    assign rdata_c_o = raddr_c_i[5] ? read_mem_fp[raddr_c_i[4:0]] : read_mem[raddr_c_i[4:0]];
+   end else begin
+-    assign rdata_a_o = mem[raddr_a_i[4:0]];
+-    assign rdata_b_o = mem[raddr_b_i[4:0]];
+-    assign rdata_c_o = mem[raddr_c_i[4:0]];
++    assign rdata_a_o = read_mem[raddr_a_i[4:0]];
++    assign rdata_b_o = read_mem[raddr_b_i[4:0]];
++    assign rdata_c_o = read_mem[raddr_c_i[4:0]];
+   end
+ 

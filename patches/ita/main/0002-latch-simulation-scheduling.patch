@@ -1,12 +1,14 @@
 --- a/src/ita_register_file_1w_multi_port_read_we.sv
 +++ b/src/ita_register_file_1w_multi_port_read_we.sv
-@@ -38,4 +38,13 @@
+@@ -38,4 +38,15 @@
      logic [N_EN-1:0][DATA_WIDTH/N_EN-1:0]          MemContentxDP[NUM_WORDS];
 +
 +    logic [DATA_WIDTH-1:0] ReadMem[NUM_WORDS];
 +    for (genvar word = 0; word < NUM_WORDS; word++) begin : gen_read_mem
 +`ifdef VERILATOR
-+        always @(MemContentxDP[word]) ReadMem[word] <= MemContentxDP[word];
++        logic [DATA_WIDTH-1:0] read_q;
++        always @(MemContentxDP[word]) read_q <= MemContentxDP[word];
++        assign ReadMem[word] = read_q;
 +`else
 +        assign ReadMem[word] = MemContentxDP[word];
 +`endif
@@ -14,7 +16,7 @@
 
      logic [NUM_WORDS-1:0][N_EN-1:0]                WAddrOneHotxD;
      logic [NUM_WORDS-1:0][N_EN-1:0]                ClocksxC;
-@@ -89,7 +98,7 @@
+@@ -89,7 +100,7 @@
                RAddrOneHotxD[z] = '0;
                RAddrOneHotxD[z][RAddrRegxDP[z]] = 1'b1;
              end
@@ -23,12 +25,15 @@
  
          end
      endgenerate
-@@ -173,7 +182,7 @@
+@@ -173,7 +184,11 @@
              for(l=0; l<N_EN; l++)
                begin : w_ByteIter
                  if( ClocksxC[k][l] == 1'b1)
--                  MemContentxDP[k][l] = WDataIntxD[l];
++`ifdef VERILATOR
+                   MemContentxDP[k][l] = WDataIntxD[l];
++`else
 +                  MemContentxDP[k][l] <= WDataIntxD[l];
++`endif
                end
          end
      end
