@@ -16,11 +16,15 @@ sources:
       - snitch_cluster_synth.sv
       - snitch_cluster_default_synth.sv
   - target: simulation
+    defines:
+      PULP_BENCHMARK_SNITCH_CLUSTER_DEFAULT_SYNTH: "true"
     include_dirs:
       - ../../../../testbenches/snitch_cluster/variants/default/data/host
       - ../../dependencies/axi/include
       - ../../dependencies/common_cells/include
     files:
+      - snitch_cluster_synth.sv
+      - snitch_cluster_default_synth.sv
       - main/target/sim/tb/tb_memory_axi.sv
       - main/target/sim/tb/vip_snitch_cluster.sv
       - main/target/sim/tb/testharness.sv

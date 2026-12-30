@@ -1,0 +1,57 @@
+--- a/target/sim/tb/testharness.sv
++++ b/target/sim/tb/testharness.sv
+@@ -25,5 +25,29 @@
+   logic [NrCores-1:0] msip, meip, mtip, mxip;
+ 
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_DEFAULT_SYNTH
++  import pulp_benchmark_snitch_cluster_pkg::*;
++  snitch_cluster_inputs_t inputs_i;
++  snitch_cluster_outputs_t outputs_o;
++
++  always_comb begin
++    inputs_i = '0;
++    inputs_i.mxip = mxip;
++    inputs_i.narrow_in_req = narrow_in_req;
++    inputs_i.narrow_out_resp = narrow_out_resp;
++    inputs_i.wide_in_req = wide_in_req;
++    inputs_i.wide_out_resp = wide_out_resp;
++  end
++  assign narrow_in_resp = outputs_o.narrow_in_resp;
++  assign narrow_out_req = outputs_o.narrow_out_req;
++  assign wide_in_resp = outputs_o.wide_in_resp;
++  assign wide_out_req = outputs_o.wide_out_req;
++
++  snitch_cluster_default_synth i_snitch_cluster (
++    .inputs_i,
++    .outputs_o,
++`else
+   snitch_cluster_wrapper i_snitch_cluster (
++    .mxip_i (mxip),
++`endif
+     .clk_i (clk),
+     .rst_ni (rst_n),
+@@ -32,9 +56,7 @@
+     .mtip_i (mtip),
+     .msip_i (msip),
+-    .mxip_i (mxip),
+     .hart_base_id_i (CfgBaseHartId),
+     .cluster_base_addr_i (CfgClusterBaseAddr),
+     .cluster_base_offset_i (CfgClusterBaseOffset),
+-    .clk_d2_bypass_i (1'b0),
+ `ifdef TARGET_POSTLAYOUT
+     .sram_cfg_tcdm_i(sram_cfg_t'('1)),
+@@ -46,4 +68,8 @@
+     .sram_cfg_icache_data_i(sram_cfg_t'('0)),
+ `endif
++`ifdef PULP_BENCHMARK_SNITCH_CLUSTER_DEFAULT_SYNTH
++    .clk_d2_bypass_i (1'b0)
++`else
++    .clk_d2_bypass_i (1'b0),
+     .narrow_in_req_i (narrow_in_req),
+     .narrow_in_resp_o (narrow_in_resp),
+@@ -72,4 +98,5 @@
+     .dca_req_i ('0),
+     .dca_rsp_o ()
++`endif
+   );
+ 
