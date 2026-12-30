@@ -60,6 +60,7 @@ jobs:
           - snitch_cluster.minimal
           - snitch_cluster.default
           - snitch_cluster.default_latch
+          - snitch_cluster.occamy
     uses: ./.github/workflows/synthesis-target.yml
     with:
       target: ${{ matrix.target }}
