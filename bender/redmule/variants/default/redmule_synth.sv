@@ -11,7 +11,8 @@ package pulp_benchmark_redmule_pkg;
     UW:  hci_package::DEFAULT_UW,
     IW:  hci_package::DEFAULT_IW,
     EW:  hci_package::DEFAULT_EW,
-    EHW: hci_package::DEFAULT_EHW
+    EHW: hci_package::DEFAULT_EHW,
+    FD:  hci_package::DEFAULT_FD
   };
 
   typedef struct packed {
@@ -105,7 +106,8 @@ module redmule_synth
     .UW(HCI_SIZE_tcdm.UW),
     .IW(HCI_SIZE_tcdm.IW),
     .EW(HCI_SIZE_tcdm.EW),
-    .EHW(HCI_SIZE_tcdm.EHW)
+    .EHW(HCI_SIZE_tcdm.EHW),
+    .FD(HCI_SIZE_tcdm.FD)
   ) tcdm (.clk(clk_i));
   hwpe_ctrl_intf_periph #(.ID_WIDTH(0)) target (.clk(clk_i));
 

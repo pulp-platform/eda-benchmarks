@@ -16,6 +16,7 @@ mkdir -p "$script_dir/build" "$script_dir/data/redmule_tb"
 cp "$root/LICENSE.Apache-2.0" "$script_dir/data/redmule_tb/"
 sed -n '1,/^#ifndef/p' "$root/deps/redmule/sw/utils/tinyprintf.h" > "$script_dir/data/redmule_tb/LICENSE.tinyprintf"
 printf '%s\n' "RedMulE: $(git -C "$root/deps/redmule" rev-parse HEAD)" \
-  'Programs: all cases from upstream scripts/regression.yml, FP16, memory-mapped HWPE interface' \
+  'Programs: FP16 GEMM and MATMUL cases from upstream scripts/regression.yml' \
+  'Excluded: testcases requiring misaligned memory accesses, transaction reordering, or an array width of 8' \
   'Compiler: upstream riscv32-elf nightly 2024.08.28 (GCC 13.2.0); freestanding, no linked runtime libraries' \
   'Generator: numpy 1.26.4, torch 2.5.1+cpu' > "$script_dir/data/redmule_tb/README.txt"

@@ -550,7 +550,7 @@ The package runs twelve standalone assembly/C programs, including a two-iteratio
 
 #### RedMulE
 
-The package runs all 92 upstream regression testcases.
+The package runs 62 upstream FP16 GEMM and MATMUL testcases. Testcases requiring misaligned memory accesses, transaction reordering, or an array width of 8 are excluded.
 
 #### Serial Link
 

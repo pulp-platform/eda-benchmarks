@@ -1,0 +1,29 @@
+--- a/rtl/redmule_pkg.sv
++++ b/rtl/redmule_pkg.sv
+@@ -63,4 +63,4 @@
+     logic [$clog2(MaxDim):0]     width;
+-    logic [$clog2(MaxDepth)-1:0] height;
+-    logic [$clog2(MaxDepth)-1:0] slots;
++    logic [$clog2(MaxDepth):0]   height;
++    logic [$clog2(MaxDepth):0]   slots;
+     logic                        rst_w_index;
+@@ -77,3 +77,3 @@
+     logic                        load;
+-    logic [$clog2(MaxDepth)-1:0] width;
++    logic [$clog2(MaxDepth):0]   width;
+     logic [$clog2(MaxDim):0]     height;
+@@ -96,5 +96,5 @@
+     logic [$clog2(MaxDim):0]     y_width;
+-    logic [$clog2(MaxDepth)-1:0] y_height;
++    logic [$clog2(MaxDepth):0]   y_height;
+     logic [$clog2(MaxDim):0]     z_width;
+-    logic [$clog2(MaxDepth)-1:0] z_height;
++    logic [$clog2(MaxDepth):0]   z_height;
+     logic [$clog2(MaxDim):0]     z_rows;  // valid (in-bounds) M rows of the tile being stored
+--- a/rtl/redmule_scheduler.sv
++++ b/rtl/redmule_scheduler.sv
+@@ -383,3 +383,3 @@
+   assign cntrl_w_buffer_o.height = small_n_promoted
+-                                 ? (w_rows_iter_q < H ? w_config.n_size[$clog2(MaxDim)-1:0] : '0)
++                                 ? (w_rows_iter_q < H ? w_config.n_size[$clog2(MaxDim):0] : '0)
+                                  : (w_rows_iter_q >= w_config.w_rows_iter-(NumPipeRegs+1) && w_config.w_rows_lftovr != '0 ? w_config.w_rows_lftovr : H);

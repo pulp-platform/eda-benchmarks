@@ -17,19 +17,6 @@
  	$(PYTHON) scripts/parse_s19.py < $(BIN).s19 > $(BIN).txt
  	$(PYTHON) scripts/s19tomem.py $(BIN).txt $(STIM_INSTR) $(STIM_DATA)
  
---- a/sw/hal_redmule.h
-+++ b/sw/hal_redmule.h
-@@ -14,8 +14,8 @@
- #define REDMULE_ADDR_BASE REDMULE_BASE_ADD
- #define REDMULE_ADDR_SPACE 0x00000100
- 
--#define HWPE_WRITE(value, offset) *(int *)(REDMULE_ADDR_BASE + offset) = value
--#define HWPE_READ(offset) *(int *)(REDMULE_ADDR_BASE + offset)
-+#define HWPE_WRITE(value, offset) *(volatile int *)(REDMULE_ADDR_BASE + offset) = value
-+#define HWPE_READ(offset) *(volatile int *)(REDMULE_ADDR_BASE + offset)
- 
- static inline void redmule_x_add_set(unsigned int value) {
-   HWPE_WRITE(value, REDMULE_REG_OFFS + REDMULE_REG_X_PTR);
 --- a/target/sim/src/redmule_tb.sv
 +++ b/target/sim/src/redmule_tb.sv
 @@ -342,9 +342,9 @@

@@ -8,7 +8,7 @@ dependencies:
   redmule: { path: "main" }
 
 sources:
-  - target: synthesis
+  - target: any(synthesis, simulation)
     include_dirs:
       - ../../dependencies/hci/rtl/common
     files:
