@@ -1,0 +1,53 @@
+diff --git a/openroad/syn/src/flow/export.cc b/openroad/syn/src/flow/export.cc
+--- a/openroad/syn/src/flow/export.cc
++++ b/openroad/syn/src/flow/export.cc
+@@ -149,15 +149,26 @@
+     return net2db[id];
+   };
+ 
+-  int inst_counter = 0;
++  // Create input nets before connecting outputs that may alias them.
++  g.forEachInstance([&](const Instance* inst) {
++    if (auto* input = inst->try_as<Input>()) {
++      BundleView out = g.output(inst);
++      for (uint32_t i = 0; i < out.width(); i++) {
++        const std::string name = bitName(input->name(), i, out.width() > 1);
++        auto* net = odb::dbNet::create(block, name.c_str());
++        net2db[Graph::netId(out[i])] = net;
++        auto* bterm = odb::dbBTerm::create(net, name.c_str());
++        bterm->setIoType(odb::dbIoType::INPUT);
++      }
++    }
++  });
+ 
+-  // First pass: create dbNets for Input port outputs and Target outputs
+-  // so they exist before we try to connect to them.
++  int inst_counter = 0;
+   g.forEachInstance([&](const Instance* inst) {
+     if (inst->is<TieLow>() || inst->is<TieHigh>() || inst->is<TieX>()) {
+       return;
+     }
+-    if (inst->is<Name>()) {
++    if (inst->is<Input>() || inst->is<Name>()) {
+       return;
+     }
+     if (inst->is<Not>()) {
+@@ -176,18 +187,6 @@
+       }
+       return;
+     }
+-
+-    if (auto* input = inst->try_as<Input>()) {
+-      BundleView out = g.output(inst);
+-      for (uint32_t i = 0; i < out.width(); i++) {
+-        const std::string name = bitName(input->name(), i, out.width() > 1);
+-        auto* net = odb::dbNet::create(block, name.c_str());
+-        net2db[Graph::netId(out[i])] = net;
+-        auto* bterm = odb::dbBTerm::create(net, name.c_str());
+-        bterm->setIoType(odb::dbIoType::INPUT);
+-      }
+-      return;
+-    }
+ 
+     if (auto* output = inst->try_as<Output>()) {
+       const Bundle& value = output->value();
