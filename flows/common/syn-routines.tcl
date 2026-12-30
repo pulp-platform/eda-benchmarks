@@ -8,9 +8,7 @@ proc read_rtl {top blackboxes extra_args} {
         error "OPENROAD_COMMAND must point to an OpenROAD build with Syn enabled"
     }
 
-    set args [list --top $top -f filelist.f --compat=vcs \
-        --allow-use-before-declare --no-implicit-memories --ignore-assertions \
-        -j $::env(BENCH_INTRA_THREADS)]
+    set args [list --top $top -f filelist.f {*}[common_slang_args] --no-implicit-memories]
     foreach module $blackboxes {
         lappend args --blackboxed-module $module
     }

@@ -20,18 +20,9 @@ proc read_rtl {{read_top ""} {extra_args {}}} {
         set read_top $top
     }
 
-    set read_args [list --top $read_top -f filelist.f --compat-mode --compat=vcs \
-                        --allow-use-before-declare --error-limit=10000 --best-effort-hierarchy]
-    foreach arg $slang_args {
-        lappend read_args $arg
-    }
-    if {$::env(BENCH_INTRA_THREADS) ne ""} {
-        lappend read_args -j $::env(BENCH_INTRA_THREADS)
-    }
-    foreach arg $extra_args {
-        lappend read_args $arg
-    }
-    yosys read_slang {*}$read_args
+    yosys read_slang --top $read_top -f filelist.f {*}[common_slang_args] \
+        --best-effort-hierarchy \
+        {*}$slang_args {*}$extra_args
 }
 
 proc synthesize_rtl {} {
