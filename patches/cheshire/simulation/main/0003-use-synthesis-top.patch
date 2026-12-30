@@ -1,0 +1,20 @@
+--- a/target/sim/src/fixture_cheshire_soc.sv
++++ b/target/sim/src/fixture_cheshire_soc.sv
+@@ -64,16 +64,5 @@
+   logic [SlinkNumChan-1:0][SlinkNumLanes-1:0] slink_o;
+ 
+-  cheshire_soc #(
+-    .Cfg                ( DutCfg ),
+-    .ExtHartinfo        ( '0 ),
+-    .axi_ext_llc_req_t  ( axi_llc_req_t ),
+-    .axi_ext_llc_rsp_t  ( axi_llc_rsp_t ),
+-    .axi_ext_mst_req_t  ( axi_mst_req_t ),
+-    .axi_ext_mst_rsp_t  ( axi_mst_rsp_t ),
+-    .axi_ext_slv_req_t  ( axi_slv_req_t ),
+-    .axi_ext_slv_rsp_t  ( axi_slv_rsp_t ),
+-    .reg_ext_req_t      ( reg_req_t ),
+-    .reg_ext_rsp_t      ( reg_rsp_t )
+-  ) dut (
++  cheshire_synth dut (
+     .clk_i              ( clk       ),
+     .rst_ni             ( rst_n     ),
