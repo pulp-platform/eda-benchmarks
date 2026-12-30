@@ -1,0 +1,25 @@
+--- a/hardware/src/mempool_system.sv
++++ b/hardware/src/mempool_system.sv
+@@ -19,4 +19,7 @@
+ 
+   input  logic               fetch_en_i,
++`ifdef PULP_BENCHMARK_PROBES
++  output logic [DataWidth-1:0] eoc_o,
++`endif
+   output logic               eoc_valid_o,
+   output logic               busy_o,
+@@ -91,4 +94,7 @@
+   logic             [NumCores-1:0]      wake_up;
+   logic             [DataWidth-1:0]     eoc;
++`ifdef PULP_BENCHMARK_PROBES
++  assign eoc_o = eoc;
++`endif
+   ro_cache_ctrl_t                       ro_cache_ctrl;
+ 
+@@ -803,5 +809,5 @@
+     .axi_lite_slave_req_i (axi_lite_slv_req[CtrlRegisters] ),
+     .axi_lite_slave_resp_o(axi_lite_slv_resp[CtrlRegisters]),
+-    .eoc_o                (/* Unused */                    ),
++    .eoc_o                (eoc                             ),
+     .eoc_valid_o          (eoc_valid_o                     ),
+     .wake_up_o            (wake_up                         ),

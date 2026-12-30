@@ -1,0 +1,23 @@
+--- a/hardware/tb/mempool_tb_verilator.sv
++++ b/hardware/tb/mempool_tb_verilator.sv
+@@ -56,4 +56,5 @@
+ 
+   logic eoc_valid;
++  logic [DataWidth-1:0] eoc;
+ 
+   axi_system_req_t  axi_mst_req;
+@@ -68,4 +69,5 @@
+     .BootAddr    (BootAddr)
+   ) dut (
++    .eoc_o          (eoc          ),
+     .clk_i          (clk          ),
+     .rst_ni         (rst_n        ),
+@@ -101,6 +103,6 @@
+   always_ff @(posedge clk) begin
+     if (rst_ni && eoc_valid) begin
+-      $display("[EOC] Simulation ended at %t (retval = %0d).", $time, dut.i_ctrl_registers.eoc_o);
+-      if (dut.i_ctrl_registers.eoc_o != 0) $fatal(1, "Program failed");
++      $display("[EOC] Simulation ended at %t (retval = %0d).", $time, eoc);
++      if (eoc != 0) $fatal(1, "Program failed");
+       $display("TEST PASSED");
+       $finish;
