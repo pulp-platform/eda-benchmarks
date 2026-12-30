@@ -8,7 +8,7 @@ dependencies:
   serial_link: { path: "main" }
 
 sources:
-  - target: synthesis
+  - target: any(synthesis, simulation)
     include_dirs:
       - ../../dependencies/axi/include
       - ../../dependencies/apb/include

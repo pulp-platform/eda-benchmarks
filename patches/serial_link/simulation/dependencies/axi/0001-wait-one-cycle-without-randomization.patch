@@ -1,0 +1,38 @@
+--- a/src/axi_test.sv
++++ b/src/axi_test.sv
+@@ -1138,7 +1138,7 @@
+           // The current ID is currently not legal, so try another ID in the next cycle and
+           // release the semaphore until then.
+           cnt_sem.put();
+-          rand_wait(1, 1);
++          @(posedge this.drv.axi.clk_i);
+           if (!beat.ax_lock) begin // The ID of an exclusive transfer must not be changed.
+             rand_success = std::randomize(id); assert(rand_success);
+             beat.ax_id = id;
+@@ -1172,7 +1172,7 @@
+         automatic id_t id;
+         automatic ax_beat_t ar_beat = new_rand_burst(1'b1, user);
+         while (tot_r_flight_cnt >= MAX_READ_TXNS) begin
+-          rand_wait(1, 1);
++          @(posedge this.drv.axi.clk_i);
+         end
+         if (AXI_EXCLS) begin
+           rand_excl_ar(ar_beat, user);
+@@ -1203,7 +1203,7 @@
+             cnt_sem.put();
+           end
+         end else begin
+-           rand_wait(1,1);
++           @(posedge this.drv.axi.clk_i);
+         end
+       end
+     endtask
+@@ -1222,7 +1222,7 @@
+           if (AXI_ATOPS) rand_atop_burst(aw_beat, user);
+         end
+         while (tot_w_flight_cnt >= MAX_WRITE_TXNS) begin
+-          rand_wait(1, 1);
++          @(posedge this.drv.axi.clk_i);
+         end
+         legalize_id(1'b0, aw_beat);
+         aw_queue.push_back(aw_beat);

@@ -1,0 +1,41 @@
+--- a/src/slink_isolate.sv
++++ b/src/slink_isolate.sv
+@@ -110,15 +110,5 @@
+   );
+ 
+-  slink #(
+-    .axi_req_t        ( axi_req_t   ),
+-    .axi_rsp_t        ( axi_rsp_t   ),
+-    .aw_chan_t        ( aw_chan_t   ),
+-    .w_chan_t         ( w_chan_t    ),
+-    .b_chan_t         ( b_chan_t    ),
+-    .ar_chan_t        ( ar_chan_t   ),
+-    .r_chan_t         ( r_chan_t    ),
+-    .apb_req_t        ( apb_req_t   ),
+-    .apb_rsp_t        ( apb_rsp_t   )
+-  ) i_serial_link (
++  serial_link_synth i_serial_link (
+     .clk_i          ( clk_i             ),
+     .rst_ni         ( rst_ni            ),
+@@ -134,8 +124,8 @@
+     .apb_req_i      ( apb_req_i         ),
+     .apb_rsp_o      ( apb_rsp_o         ),
+-    .ddr_rcv_clk_i  ( ddr_rcv_clk_i     ),
+-    .ddr_rcv_clk_o  ( ddr_rcv_clk_o     ),
+-    .ddr_i          ( ddr_i             ),
+-    .ddr_o          ( ddr_o             ),
++    .slink_rcv_clk_i  ( ddr_rcv_clk_i     ),
++    .slink_rcv_clk_o  ( ddr_rcv_clk_o     ),
++    .slink_i          ( ddr_i             ),
++    .slink_o          ( ddr_o             ),
+     .isolated_i     ( isolated          ),
+     .isolate_o      ( isolate           ),
+--- a/test/tb_axi_slink.sv
++++ b/test/tb_axi_slink.sv
+@@ -29,5 +29,5 @@
+   localparam int unsigned RstClkCyclesSys = 1;
+ 
+-  localparam int unsigned AxiIdWidth      = 3;
++  localparam int unsigned AxiIdWidth      = 4;
+   localparam int unsigned AxiAddrWidth    = 32;
+   localparam int unsigned AxiDataWidth    = 64;
