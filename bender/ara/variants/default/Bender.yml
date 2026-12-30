@@ -8,7 +8,7 @@ dependencies:
   ara: { path: "main" }
 
 sources:
-  - target: synthesis
+  - target: any(synthesis, ara_test)
     include_dirs:
       - ../../dependencies/axi/include
     files:

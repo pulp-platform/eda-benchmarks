@@ -34,6 +34,9 @@ endpackage
 module ara_synth
   import pulp_benchmark_ara_pkg::*;
 (
+`ifdef PULP_BENCHMARK_PROBES
+  output logic         probe_idle_o,
+`endif
   input  logic         clk_i,
   input  logic         rst_ni,
   input  logic         scan_enable_i,
@@ -66,6 +69,9 @@ module ara_synth
     .axi_req_t(ara_axi_req_t),
     .axi_resp_t(ara_axi_resp_t)
   ) i_ara (
+`ifdef PULP_BENCHMARK_PROBES
+    .probe_idle_o,
+`endif
     .clk_i,
     .rst_ni,
     .scan_enable_i,

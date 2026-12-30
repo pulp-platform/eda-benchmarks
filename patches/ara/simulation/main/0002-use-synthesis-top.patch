@@ -1,0 +1,92 @@
+--- a/hardware/src/ara_system.sv
++++ b/hardware/src/ara_system.sv
+@@ -221,30 +221,11 @@
+   );
+ 
+-  ara #(
+-    .NrLanes           (NrLanes           ),
+-    .VLEN              (VLEN              ),
+-    .OSSupport         (OSSupport         ),
+-    .FPUSupport        (FPUSupport        ),
+-    .FPExtSupport      (FPExtSupport      ),
+-    .FixPtSupport      (FixPtSupport      ),
+-    .SegSupport        (SegSupport        ),
+-    .CVA6Cfg           (CVA6Cfg           ),
+-    .exception_t       (exception_t       ),
+-    .accelerator_req_t (accelerator_req_t ),
+-    .accelerator_resp_t(accelerator_resp_t),
+-    .acc_mmu_req_t     (acc_mmu_req_t     ),
+-    .acc_mmu_resp_t    (acc_mmu_resp_t    ),
+-    .cva6_to_acc_t     (cva6_to_acc_t     ),
+-    .acc_to_cva6_t     (acc_to_cva6_t     ),
+-    .AxiDataWidth      (AxiWideDataWidth  ),
+-    .AxiAddrWidth      (AxiAddrWidth      ),
+-    .axi_ar_t          (ara_axi_ar_t      ),
+-    .axi_r_t           (ara_axi_r_t       ),
+-    .axi_aw_t          (ara_axi_aw_t      ),
+-    .axi_w_t           (ara_axi_w_t       ),
+-    .axi_b_t           (ara_axi_b_t       ),
+-    .axi_req_t         (ara_axi_req_t     ),
+-    .axi_resp_t        (ara_axi_resp_t    )
+-  ) i_ara (
++`ifdef PULP_BENCHMARK_PROBES
++  logic ara_idle;
++`endif
++  ara_synth i_ara (
++`ifdef PULP_BENCHMARK_PROBES
++    .probe_idle_o(ara_idle),
++`endif
+     .clk_i           (clk_i         ),
+     .rst_ni          (rst_ni        ),
+--- a/hardware/tb/ara_testharness.sv
++++ b/hardware/tb/ara_testharness.sv
+@@ -111,5 +111,7 @@
+   );
+ 
++`ifdef PULP_BENCHMARK_PROBES
+ `ifndef TARGET_GATESIM
++  wire ara_idle = i_ara_soc.i_system.ara_idle;
+ 
+   /***************
+@@ -156,9 +158,9 @@
+     if (!runtime_cnt_en_q)
+       // Start only if the software allowed the enable and we detect the first V instruction
+-      runtime_cnt_en_d = i_ara_soc.i_system.i_ara.acc_req_i.acc_req.req_valid & cnt_en_mask;
++      runtime_cnt_en_d = i_ara_soc.i_system.acc_req.acc_req.req_valid & cnt_en_mask;
+     // If enabled
+     if (runtime_cnt_en_q)
+       // Stop counting only if the software disabled the counter and Ara returned idle
+-      runtime_cnt_en_d = cnt_en_mask | ~i_ara_soc.i_system.i_ara.ara_idle;
++      runtime_cnt_en_d = cnt_en_mask | ~ara_idle;
+   end
+ 
+@@ -180,5 +182,5 @@
+ 
+     // Assert the update flag upon a new valid vector instruction
+-    if (!runtime_to_be_updated_q && i_ara_soc.i_system.i_ara.acc_req_i.acc_req.req_valid) begin
++    if (!runtime_to_be_updated_q && i_ara_soc.i_system.acc_req.acc_req.req_valid) begin
+       runtime_to_be_updated_d = 1'b1;
+     end
+@@ -186,6 +188,6 @@
+     // Update the internal runtime and reset the update flag
+     if (runtime_to_be_updated_q           &&
+-        i_ara_soc.i_system.i_ara.ara_idle &&
+-        !i_ara_soc.i_system.i_ara.acc_req_i.acc_req.req_valid) begin
++        ara_idle &&
++        !i_ara_soc.i_system.acc_req.acc_req.req_valid) begin
+       runtime_buf_d = runtime_cnt_q;
+       runtime_to_be_updated_d = 1'b0;
+@@ -242,6 +244,6 @@
+     // Update the internal runtime and reset the update flag
+     if (runtime_to_be_updated_q           &&
+-        i_ara_soc.i_system.i_ara.ara_idle &&
+-        !i_ara_soc.i_system.i_ara.acc_req_i.acc_req.req_valid) begin
++        ara_idle &&
++        !i_ara_soc.i_system.acc_req.acc_req.req_valid) begin
+       dcache_stall_buf_d = dcache_stall_cnt_q;
+       icache_stall_buf_d = icache_stall_cnt_q;
+@@ -282,3 +284,4 @@
+ 
+ `endif
++`endif
+ endmodule : ara_testharness

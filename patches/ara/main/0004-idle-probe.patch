@@ -1,0 +1,18 @@
+--- a/hardware/src/ara.sv
++++ b/hardware/src/ara.sv
+@@ -48,4 +48,7 @@
+   ) (
++`ifdef PULP_BENCHMARK_PROBES
++    output logic              probe_idle_o,
++`endif
+     // Clock and Reset
+     input  logic              clk_i,
+     input  logic              rst_ni,
+@@ -185,4 +188,7 @@
+   logic                         ara_resp_valid;
+   logic                         ara_idle;
++`ifdef PULP_BENCHMARK_PROBES
++  assign probe_idle_o = ara_idle;
++`endif
+   // Interface with the VSTU
+   logic                         core_st_pending;
