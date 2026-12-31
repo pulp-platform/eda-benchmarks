@@ -446,6 +446,8 @@ EOF
     if [[ $simulation_enabled == 1 ]]; then
       mkdir -p "$out/vmod/rams/verilator"
       cp "${ram_model_files[@]}" "$out/vmod/rams/verilator/"
+      "$python_command" "$root/patches/nvdla/simulation/replace_ram_clock_delays.py" \
+        "$out/vmod/rams/verilator"/RAMDP_*.v
       apply_patch_directory "$nvdla" "$root/patches/nvdla/simulation/main"
     fi
     "$python_command" "$root/patches/nvdla/stub_ram_model.py" \
