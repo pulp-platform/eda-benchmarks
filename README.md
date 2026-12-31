@@ -411,13 +411,13 @@ Use the simulation archive for the commands in this section and the simulation f
 
 Simulation requires Verilator, a C++ compiler, GNU Make, GNU `timeout`, Z3 (pinned version: 4.13.3), `libelf-dev`, MPFR/GMP development libraries, `pkg-config`, and lowRISC Spike (pinned commit: `aadf648`).
 
-Some designs require a specific version of Verilator to simulate correctly as shown in the table below. For other supported designs, the installer defaults to the prebuilt `verilator==5.48.0` Python package for convenience. Other Verilator versions may also work.
+The installer uses the following Verilator versions for RTL simulation. The prebuilt `verilator==5.54.0` package requires Python 3.11 or newer.
 
 | Designs                            | Verilator pin                    |
 | ---------------------------------- | -------------------------------- |
 | Ara                                | 06263ec7 (5.047 development)     |
-| ITA, Ibex, Serial Link             | ea338be9 (5.052)                 |
-| CVFPU, MemPool, SPI Host           | 08bbef72 (5.053 development)     |
+| Spatz                              | `verilator==5.48.0`              |
+| All other supported designs        | `verilator==5.54.0`              |
 
 Expose the Spike installation's `riscv-riscv`, `riscv-disasm`, and `riscv-fdt` pkg-config files before building:
 
