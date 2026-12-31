@@ -416,9 +416,8 @@ Some designs require a specific version of Verilator to simulate correctly as sh
 | Designs                            | Verilator pin                    |
 | ---------------------------------- | -------------------------------- |
 | Ara                                | 06263ec7 (5.047 development)     |
-| NVDLA and all MemPool variants     | 746c7ea8 (4.228)                 |
 | ITA, Ibex, Serial Link             | ea338be9 (5.052)                 |
-| CVFPU, SPI Host                    | 08bbef72 (5.053 development)     |
+| CVFPU, MemPool, SPI Host           | 08bbef72 (5.053 development)     |
 
 Expose the Spike installation's `riscv-riscv`, `riscv-disasm`, and `riscv-fdt` pkg-config files before building:
 

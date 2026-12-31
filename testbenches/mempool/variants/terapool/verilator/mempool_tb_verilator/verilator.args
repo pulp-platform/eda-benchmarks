@@ -1,6 +1,7 @@
 --cc
 --exe
 --build
+--no-timing
 --hierarchical
 --output-split
 5000

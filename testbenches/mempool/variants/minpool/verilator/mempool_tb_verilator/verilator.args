@@ -1,6 +1,7 @@
 --cc
 --exe
 --build
+--no-timing
 --assert
 --output-split
 5000
