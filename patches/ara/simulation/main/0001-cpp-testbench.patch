@@ -84,3 +84,15 @@
          - hardware/tb/ara_testharness.sv
          # Level 2
          - hardware/tb/ara_tb.sv
+--- a/hardware/tb/verilator/lowrisc_dv_verilator_simutil_verilator/cpp/verilator_sim_ctrl.cc
++++ b/hardware/tb/verilator/lowrisc_dv_verilator_simutil_verilator/cpp/verilator_sim_ctrl.cc
+@@ -291,2 +291,3 @@
+   time_begin_ = std::chrono::steady_clock::now();
++  Verilated::assertOn(false);
+   UnsetReset();
+@@ -300,4 +301,5 @@
+     if (cycle_ == start_reset_cycle_) {
+       SetReset();
++      Verilated::assertOn(true);
+     } else if (cycle_ == end_reset_cycle_) {
+       UnsetReset();
