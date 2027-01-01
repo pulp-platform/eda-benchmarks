@@ -1,0 +1,5 @@
++define+PULP_BENCHMARK_SNITCH_CLUSTER_PARENT_ONLY
+--hierarchical
+verilator-netlist/tb_bin/hierarchy.vlt
+--comp-limit-syms
+4096

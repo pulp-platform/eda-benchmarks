@@ -7,8 +7,12 @@ proc common_slang_args {} {
     if {$::env(BENCH_INTRA_THREADS) ne ""} {
         lappend args -j $::env(BENCH_INTRA_THREADS)
     }
-    if {[info exists ::env(BENCH_PROBES)] && $::env(BENCH_PROBES) eq "1"} {
-        lappend args -DPULP_BENCHMARK_PROBES
+    if {[info exists ::env(BENCH_PROBES)]} {
+        switch -- $::env(BENCH_PROBES) {
+            0 {}
+            1 { lappend args -DPULP_BENCHMARK_PROBES }
+            default { error "PROBES must be 0 or 1" }
+        }
     }
     return $args
 }

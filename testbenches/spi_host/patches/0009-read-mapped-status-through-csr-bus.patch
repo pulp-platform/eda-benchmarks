@@ -1,0 +1,13 @@
+--- a/hw/ip/spi_host/dv/env/seq_lib/spi_host_spien_vseq.sv
++++ b/hw/ip/spi_host/dv/env/seq_lib/spi_host_spien_vseq.sv
+@@ -47,6 +47,10 @@
+         csr_wr(.ptr(ral.control.spien), .value(1'b1));
+ 
+         // Break when STATUS.ACTIVE == 0
++`ifdef PULP_BENCHMARK_POST_SYNTHESIS
++        csr_rd(.ptr(ral.status), .value(status));
++`else
+         csr_rd(.ptr(ral.status), .value(status), .backdoor(1));
++`endif
+       end while (status.active == 1);
+     join

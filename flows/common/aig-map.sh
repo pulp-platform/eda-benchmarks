@@ -8,6 +8,10 @@ common_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 package_root=$(cd -- "$common_dir/.." && pwd)
 : "${BENCH_DESIGN:?BENCH_DESIGN is required}"
 : "${BENCH_TECH:?BENCH_TECH is required}"
+[[ -f $package_root/technologies/$BENCH_TECH/yosys/setup.tcl ]] || {
+  printf 'Unsupported aig-map technology: %s\n' "$BENCH_TECH" >&2
+  exit 2
+}
 flow=aig-map
 source=${AIG_SOURCE:?AIG_SOURCE is required}
 export BENCH_AIG_MAP_MODE=${AIG_MAP_MODE-separate}
@@ -40,7 +44,8 @@ mapping_dir=$common_dir/aig-map
 work_dir=$(mktemp -d "$results_dir/.work.XXXXXX")
 trap 'printf "AIG mapping intermediates preserved in %s\n" "$work_dir" >&2' EXIT
 (
-  python3 -B "$mapping_dir/prepare_wrapper.py" "$source_dir" "$results_dir" "$work_dir" "$BENCH_AIG_MAP_MODE" "${modules[@]}"
+  "${PYTHON:-python3}" -B "$mapping_dir/prepare_wrapper.py" \
+    "$source_dir" "$results_dir" "$work_dir" "$BENCH_AIG_MAP_MODE" "${modules[@]}"
   for module in "${modules[@]}"; do
     cd -- "$work_dir/$module"
     BENCH_TOP=$module "${yosys_command[@]}" -Q -c "$common_dir/aig-map.tcl"

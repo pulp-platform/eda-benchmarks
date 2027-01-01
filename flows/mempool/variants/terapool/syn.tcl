@@ -9,7 +9,7 @@ source [file join $env(BENCH_PACKAGE_ROOT) technologies $env(BENCH_TECH) syn set
 
 set top mempool_tile
 puts "\n===== Synthesizing $top ====="
-read_rtl $top $sram_blackboxes [list {*}$rtl_args -G BootAddr=0]
+read_rtl $top $sram_blackboxes $rtl_args
 synthesize_rtl
 map_cells
 write_results $top
@@ -20,7 +20,7 @@ set child $top
 set top mempool_group
 puts "\n===== Synthesizing $top ====="
 read_rtl $top $sram_blackboxes \
-    [list {*}$rtl_args -G BootAddr=0 -DPULP_BENCHMARK_MEMPOOL_GROUP_ONLY]
+    [list {*}$rtl_args -DPULP_BENCHMARK_MEMPOOL_GROUP_ONLY]
 synthesize_rtl
 map_cells
 restore_child_name $child

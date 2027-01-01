@@ -10,6 +10,7 @@ package pulp_benchmark_spi_host_pkg;
   `REG_BUS_TYPEDEF_ALL(reg, addr_t, data_t, strb_t)
 endpackage
 
+`ifndef PULP_BENCHMARK_POST_SYNTHESIS
 module spi_host_synth
   import pulp_benchmark_spi_host_pkg::*;
 (
@@ -48,3 +49,4 @@ module spi_host_synth
   );
 
 endmodule
+`endif

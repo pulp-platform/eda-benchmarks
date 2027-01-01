@@ -1,0 +1,16 @@
+--- a/corev_apu/src/ariane.sv
++++ b/corev_apu/src/ariane.sv
+@@ -70,4 +70,7 @@
+   cvxif_resp_t cvxif_resp;
+ 
++`ifdef PULP_BENCHMARK_POST_SYNTHESIS
++  cva6 i_cva6 (
++`else
+   cva6 #(
+     .CVA6Cfg ( CVA6Cfg ),
+@@ -94,4 +97,5 @@
+     .cvxif_resp_t (cvxif_resp_t)
+   ) i_cva6 (
++`endif
+     .clk_i                ( clk_i                     ),
+     .rst_ni               ( rst_ni                    ),

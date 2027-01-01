@@ -8,7 +8,7 @@ source blackboxes.tcl
 set parent_top $top
 set top mempool_tile
 puts "\n===== Synthesizing $top ====="
-read_rtl $top [list -G BootAddr=0]
+read_rtl $top
 blackbox_srams $sram_blackboxes
 synthesize_rtl
 export_aig $top
@@ -17,9 +17,9 @@ export_aig $top
 yosys design -reset
 set top mempool_group
 puts "\n===== Synthesizing $top ====="
-read_rtl $top [list -G BootAddr=0 +define+PULP_BENCHMARK_MEMPOOL_GROUP_ONLY]
+read_rtl $top [list +define+PULP_BENCHMARK_MEMPOOL_GROUP_ONLY]
 # Check the child specialization before removing its RTL parameter overrides.
-foreach {parameter value} {TCDMBaseAddr 0 BootAddr 0 NumCaches 1 NumCoresPerDivsqrt 4} {
+foreach {parameter value} {TCDMBaseAddr 0 BootAddr 32'h80000000 NumCaches 1 NumCoresPerDivsqrt 4} {
     yosys select -assert-none t:mempool_tile r:$parameter=$value %d
     yosys setparam -unset $parameter t:mempool_tile
 }
@@ -33,8 +33,8 @@ set top $parent_top
 puts "\n===== Synthesizing $top ====="
 read_rtl $top [list +define+PULP_BENCHMARK_MEMPOOL_PARENT_ONLY]
 # Check the child specialization before removing its RTL parameter overrides.
-foreach parameter {TCDMBaseAddr BootAddr GroupId} {
-    yosys select -assert-none t:mempool_group r:$parameter=0 %d
+foreach {parameter value} {TCDMBaseAddr 0 BootAddr 32'h80000000 GroupId 0} {
+    yosys select -assert-none t:mempool_group r:$parameter=$value %d
     yosys setparam -unset $parameter t:mempool_group
 }
 blackbox_srams $sram_blackboxes

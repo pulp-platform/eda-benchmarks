@@ -10,6 +10,10 @@ package_root=$(cd -- "$common_dir/.." && pwd)
 variant_dir=$package_root/${BENCH_DESIGN%%.*}/variants/${BENCH_DESIGN#*.}
 : "${BENCH_TOP:?BENCH_TOP is required}"
 : "${BENCH_TECH:?Set TECH to select a technology for make syn}"
+[[ -f $package_root/technologies/$BENCH_TECH/syn/setup.tcl ]] || {
+  printf 'Unsupported syn technology: %s\n' "$BENCH_TECH" >&2
+  exit 2
+}
 flow_dir=$variant_dir/$BENCH_TECH
 results_dir=$flow_dir/results/syn
 log_file=$flow_dir/logs/syn.log

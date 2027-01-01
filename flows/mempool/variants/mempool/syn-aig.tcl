@@ -9,14 +9,14 @@ set rtl_args {-DPULP_BENCHMARK_SYN ../../../common/stubs/latches.v}
 
 set top mempool_tile
 puts "\n===== Synthesizing $top ====="
-read_rtl $top $blackboxes [list {*}$rtl_args -G BootAddr=0]
+read_rtl $top $blackboxes $rtl_args
 synthesize_rtl
 export_aig $top
 
 set top mempool_group
 puts "\n===== Synthesizing $top ====="
 read_rtl $top $blackboxes \
-    [list {*}$rtl_args -G BootAddr=0 -DPULP_BENCHMARK_MEMPOOL_GROUP_ONLY]
+    [list {*}$rtl_args -DPULP_BENCHMARK_MEMPOOL_GROUP_ONLY]
 synthesize_rtl
 export_aig $top
 

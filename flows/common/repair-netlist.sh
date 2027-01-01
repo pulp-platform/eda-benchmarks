@@ -5,9 +5,17 @@
 set -euo pipefail
 
 common_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+python_command=${PYTHON:-python3}
+if [[ $python_command == */* && $python_command != /* ]]; then
+  python_command=$PWD/$python_command
+fi
 package_root=$(cd -- "$common_dir/.." && pwd)
 : "${BENCH_DESIGN:?BENCH_DESIGN is required}"
 : "${BENCH_TECH:?BENCH_TECH is required}"
+[[ -f $package_root/technologies/$BENCH_TECH/openroad/setup.tcl ]] || {
+  printf 'Unsupported repair-netlist technology: %s\n' "$BENCH_TECH" >&2
+  exit 2
+}
 : "${BENCH_TOP:?BENCH_TOP is required}"
 source=${NETLIST_SOURCE:?NETLIST_SOURCE is required}
 variant_dir=$package_root/${BENCH_DESIGN%%.*}/variants/${BENCH_DESIGN#*.}/$BENCH_TECH
@@ -36,13 +44,15 @@ mkdir -p -- "$results_dir" "$(dirname -- "$log_file")" "$report_dir"/{before,aft
   if [[ -s $source_dir/blackboxes.json ]]; then
     cp -- "$source_dir/blackboxes.json" "$metadata"
   elif [[ -s $source_dir/blackbox-ports.tsv ]]; then
-    python3 -B "$common_dir/repair-netlist/write_blackbox_metadata.py" syn "$source_dir/blackbox-ports.tsv" "$metadata"
+    "$python_command" -B "$common_dir/convert_blackbox_metadata.py" \
+      syn "$source_dir/blackbox-ports.tsv" "$metadata"
   elif [[ -s $source_dir/blackbox-ports.json ]]; then
-    python3 -B "$common_dir/repair-netlist/write_blackbox_metadata.py" yosys "$source_dir/blackbox-ports.json" "$metadata"
+    "$python_command" -B "$common_dir/convert_blackbox_metadata.py" \
+      yosys "$source_dir/blackbox-ports.json" "$metadata"
   fi
   cd -- "$results_dir"
   if [[ -s $metadata ]]; then
-    python3 -B "$common_dir/repair-netlist/write_dummy_macro_views.py" "$metadata"
+    "$python_command" -B "$common_dir/repair-netlist/write_dummy_macro_views.py" "$metadata"
   fi
   "$executable" -threads "$threads" -no_init -exit "$common_dir/repair-netlist.tcl"
   test -s "$BENCH_TOP.v"

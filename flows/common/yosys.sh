@@ -9,6 +9,10 @@ package_root=$(cd -- "$common_dir/.." && pwd)
 
 : "${BENCH_DESIGN:?BENCH_DESIGN is required}"
 : "${BENCH_TECH:?BENCH_TECH is required}"
+[[ -f $package_root/technologies/$BENCH_TECH/yosys/setup.tcl ]] || {
+  printf 'Unsupported yosys technology: %s\n' "$BENCH_TECH" >&2
+  exit 2
+}
 : "${BENCH_TOP:?BENCH_TOP is required}"
 
 export BENCH_CHECK=${BENCH_CHECK:-0}

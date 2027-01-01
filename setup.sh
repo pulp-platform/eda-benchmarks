@@ -262,6 +262,30 @@ export_filelist() {
   done < "$list"
 }
 
+export_netlist_sim_filelist() {
+  local exclude=$1 rtl_sim_filelist=$2
+  if [[ ! -f $exclude ]]; then
+    cat "$rtl_sim_filelist"
+    return
+  fi
+  awk '
+    FILENAME == ARGV[1] {
+      if (NF && $0 !~ /^#/) excluded[$0] = 1
+      next
+    }
+    $0 in excluded { seen[$0] = 1; next }
+    { print }
+    END {
+      for (path in excluded) {
+        if (!(path in seen)) {
+          print ARGV[1] ": missing RTL simulation filelist entry " path > "/dev/stderr"
+          exit 1
+        }
+      }
+    }
+  ' "$exclude" "$rtl_sim_filelist"
+}
+
 export_cpp_paths() {
   local name=$1 directory=$2 settings list source
   settings="$root/testbenches/$family/variants/$variant/verilator/$test_name"
@@ -683,6 +707,10 @@ for target in "${selected[@]}"; do
   rm -f "$raw"
 
   if [[ $simulation_enabled == 1 ]]; then
+    netlist_sim_tests="$root/testbenches/$family/variants/$variant/verilator-netlist"
+    if [[ -d $netlist_sim_tests ]]; then
+      cp -a "$netlist_sim_tests" "$variant_output/"
+    fi
     for verilator_recipe in "$recipe"/verilator/*; do
       [[ -d $verilator_recipe ]] || continue
       test_name=$(basename "$verilator_recipe")
@@ -713,6 +741,11 @@ for target in "${selected[@]}"; do
       done
       export_filelist "$raw" verilator > "$verilator_output/filelist.f"
       rm -f "$raw"
+      netlist_sim_exclude="$recipe/verilator-netlist/$test_name/filelist.exclude"
+      netlist_sim_output="$variant_output/verilator-netlist/$test_name"
+      mkdir -p "$netlist_sim_output"
+      export_netlist_sim_filelist "$netlist_sim_exclude" "$verilator_output/filelist.f" \
+        > "$netlist_sim_output/filelist.f"
       for cpp_list in cpp_include_dirs.txt cpp_files.txt; do
         directory=0
         [[ $cpp_list != cpp_include_dirs.txt ]] || directory=1

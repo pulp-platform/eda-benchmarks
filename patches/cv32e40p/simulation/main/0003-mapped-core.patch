@@ -1,0 +1,42 @@
+--- a/rtl/cv32e40p_top.sv
++++ b/rtl/cv32e40p_top.sv
+@@ -98,5 +98,7 @@
+ 
+   // Instantiate the Core
+-  cv32e40p_core #(
++  cv32e40p_core
++`ifndef PULP_BENCHMARK_POST_SYNTHESIS
++  #(
+       .COREV_PULP      (COREV_PULP),
+       .COREV_CLUSTER   (COREV_CLUSTER),
+@@ -106,5 +108,7 @@
+       .ZFINX           (ZFINX),
+       .NUM_MHPMCOUNTERS(NUM_MHPMCOUNTERS)
+-  ) core_i (
++  )
++`endif
++  core_i (
+       .clk_i (clk_i),
+       .rst_ni(rst_ni),
+--- a/example_tb/core/cv32e40p_tb_subsystem.sv
++++ b/example_tb/core/cv32e40p_tb_subsystem.sv
+@@ -155,5 +155,9 @@
+       .irq_fast_o    (irq_fast),
+ 
++`ifdef PULP_BENCHMARK_POST_SYNTHESIS
++      .pc_core_id_i('0),
++`else
+       .pc_core_id_i(top_i.core_i.pc_id),
++`endif
+ 
+       .tests_passed_o(tests_passed_o),
+--- a/example_tb/core/cv32e40p_random_interrupt_generator.sv
++++ b/example_tb/core/cv32e40p_random_interrupt_generator.sv
+@@ -229,4 +229,7 @@
+     irq_pc_trig_lines = '0;
+     wait(irq_mode_q == PC_TRIG);
++`ifdef PULP_BENCHMARK_POST_SYNTHESIS
++    $fatal(1, "PC-triggered interrupts require the RTL decode-stage PC");
++`endif
+     wait(irq_pc_id_i == irq_pc_trig_i);
+     irq_monitor                    = 1'b1;

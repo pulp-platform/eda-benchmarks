@@ -85,6 +85,7 @@ package pulp_benchmark_redmule_pkg;
   } redmule_outputs_t;
 endpackage
 
+`ifndef PULP_BENCHMARK_POST_SYNTHESIS
 module redmule_synth
   import pulp_benchmark_redmule_pkg::*;
   import hwpe_ctrl_package::*;
@@ -192,3 +193,4 @@ module redmule_synth
   );
 
 endmodule
+`endif

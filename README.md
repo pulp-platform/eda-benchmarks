@@ -322,7 +322,7 @@ After installing the technology files and confirming that the design elaborates 
 make yosys DESIGN=ibex.minimal TECH=asap7
 ```
 
-If `TECH` is omitted, Yosys runs every technology with a shared `technologies/<technology>/yosys/setup.tcl`. If `DESIGN` is also omitted, it runs every exported variant with those technologies. So, `make yosys` would run over all available variants and technologies. With `CHECK=0` (the default), the highest measured peak RAM was approximately 104 GiB for `mempool.terapool`, followed by the second-highest at approximately 36 GiB for `redmule.default`.
+Set `TECH` explicitly for `yosys`, `syn`, `aig-map`, `repair-netlist`, and `verilator-netlist`. To select multiple technologies, use a space-separated list such as `TECH="asap7 gf180mcu_7t"` for Yosys. Omitting `DESIGN` runs Yosys on every exported variant for the selected technologies. With `CHECK=0` (the default), the highest measured peak RAM was approximately 104 GiB for `mempool.terapool`, followed by the second-highest at approximately 36 GiB for `redmule.default`.
 
 For each target, `common/yosys.sh` enters the variant directory and runs the variant's `yosys.tcl` when present, otherwise `common/yosys.tcl`. The flow uses common routines in `common/yosys-routines.tcl` as well as the variant's `blackboxes.tcl` and any optional `yosys-slang.args`.
 
@@ -334,7 +334,7 @@ Word-level multiply-accumulate fusion is used by default. Set `FUSEMACC=0` to di
 
 The largest variants use hierarchical synthesis to avoid elaborating and mapping the entire design at once. `mempool.mempool` and `mempool.terapool` synthesize one shared tile implementation, the group interconnect, and the top-level system as separate stages. `snitch_cluster.default` and `snitch_cluster.default_latch` synthesize one shared implementation for the eight compute cores, a separate DMA core, and then the cluster. `snitch_cluster.occamy` uses the same core and cluster stages, then synthesizes the top level with 48 instances of the shared cluster. Each synthesized child becomes a boundary while its parent is processed. With `CHECK=1`, the emitted netlists are reloaded together for the final structural check.
 
-The intermediate `check` calls above report RTL and mapped-design diagnostics without terminating synthesis. Enable the optional final netlist readback check with `make yosys CHECK=1` (default: `CHECK=0`). With this enabled, `check_results` clears the in-memory design, reloads the emitted netlists, and performs strict structural validation. Missing modules, port-width resizing, structural errors, and unmapped cells cause the Make target to fail. Note that enabling this check may substantially increase peak RAM usage compared with synthesis alone.
+The intermediate `check` calls above report RTL and mapped-design diagnostics without terminating synthesis. Enable the optional final netlist readback check with `make yosys TECH=asap7 CHECK=1` (default: `CHECK=0`). With this enabled, `check_results` clears the in-memory design, reloads the emitted netlists, and performs strict structural validation. Missing modules, port-width resizing, structural errors, and unmapped cells cause the Make target to fail. Note that enabling this check may substantially increase peak RAM usage compared with synthesis alone.
 
 Yosys writes mapped Verilog (`.v`) and BLIF (`.blif`) netlists to `<design>/variants/<variant>/<technology>/results/yosys/`. Set `BLIF=0` to disable BLIF output. For hierarchical synthesis, `filelist.f` lists the mapped Verilog files in read order, with child implementations before their parents. Otherwise, it lists only `<top>.v`. For designs with SRAM black boxes, Yosys also writes `*.blackboxes.v` stubs and `blackbox-ports.json` separately. Yosys writes statistics to `<design>/variants/<variant>/<technology>/reports/yosys/synthesis.rpt`. With `CHECK=1`, it also writes `linked.rpt` in the same directory after checking the hierarchy. The log is `<design>/variants/<variant>/<technology>/logs/yosys.log`. Existing result and report directories and the log are backed up with timestamps before each run.
 
@@ -442,7 +442,7 @@ bash tools/install-spike.sh [<installation-directory>]
 
 ## Simulation
 
-Simulation runs top-level testbenches with RTL designs and upstream behavioral memory models. Set `VERILATOR_COMMAND` explicitly to a Verilator version appropriate for the selected design. This may be a source-installed `verilator` or the Python package's `verilator-cli`:
+The `verilator` target runs top-level testbenches with RTL designs and upstream behavioral memory models. Set `VERILATOR_COMMAND` explicitly to a Verilator version appropriate for the selected design. This may be a source-installed `verilator` or the Python package's `verilator-cli`:
 
 ```sh
 make verilator DESIGN=ibex.minimal TEST=ibex_simple_system_tb VERILATOR_COMMAND=/path/to/verilator
@@ -470,7 +470,15 @@ Under `<design>/variants/<variant>/`, `build/verilator/<testbench>/` contains ge
 
 ### Post-synthesis simulation
 
-Synthesis omits optional simulation probes by default. Set `PROBES=1` to retain them. RTL simulation enables the probes through the testbench file lists.
+The `verilator-netlist` target runs the same testbenches against a synthesized netlist. First synthesize the design, then set `NETLIST_SOURCE` to the output directory relative to `<design>/variants/<variant>/<technology>/results/`.
+
+```sh
+make yosys DESIGN=ibex.minimal TECH=asap7
+make verilator-netlist DESIGN=ibex.minimal TECH=asap7 NETLIST_SOURCE=yosys \
+    TEST=ibex_simple_system_tb VERILATOR_COMMAND=/path/to/verilator
+```
+
+The simulator build uses Yosys to generate functional cell models from the technology libraries, including when `NETLIST_SOURCE=syn`. Set `YOSYS_COMMAND` if `yosys` is unavailable on your PATH.
 
 
 ### Testbenches

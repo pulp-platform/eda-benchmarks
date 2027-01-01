@@ -1,0 +1,30 @@
+--- a/target/sim/src/opope_tb.sv
++++ b/target/sim/src/opope_tb.sv
+@@ -411,5 +411,5 @@
+ 
+   assign check_start_config = (periph_req && (periph_add[7:0] == 'h54) && (!periph_wen) && (periph_gnt)) ? 1'b1: 1'b0;
+-  assign finished_opope = !i_opope_wrap.i_opope_top.i_control.busy_o & busy_q;
++  assign finished_opope = !opope_busy & busy_q;
+ 
+   always_ff @(posedge clk_i) begin 
+@@ -422,5 +422,5 @@
+       periphery_end_counter <= global_counter;
+     end
+-  busy_q <= i_opope_wrap.i_opope_top.i_control.busy_o;
++  busy_q <= opope_busy;
+   prev_check_start_config <= check_start_config;
+   prev_finished_opope <= finished_opope;
+@@ -530,4 +530,8 @@
+     ENABLE_ENGINE_Y_INPUT = 0;
+     cnt = 0;
++`ifdef PULP_BENCHMARK_POST_SYNTHESIS
++    if (ENABLE_ENGINE_OUTPUT != 0)
++      $fatal(1, "ENABLE_ENGINE_OUTPUT is unsupported in post-synthesis simulation");
++`else
+     @(posedge clk_i);
+     // -----------------------------------------------------------------------
+@@ -564,3 +568,4 @@
+     // ----------------------------------------------------------------------- 
++`endif
+   end
+ endmodule // opope_tb

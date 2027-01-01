@@ -1,0 +1,12 @@
+--- a/hw/system/spatz_cluster/src/generated/spatz_cluster_wrapper.sv
++++ b/hw/system/spatz_cluster/src/generated/spatz_cluster_wrapper.sv
+@@ -207,4 +207,5 @@
+ // verilog_lint: waive-stop package-filename
+ 
++`ifndef PULP_BENCHMARK_POST_SYNTHESIS
+ module spatz_cluster_wrapper
+  import spatz_cluster_pkg::*;
+@@ -340,2 +341,3 @@
+ 
+ endmodule
++`endif

@@ -6,5 +6,3 @@ pulp_benchmark_cva6:simulation
 cv64a6_imafdc_sv39
 -t
 tech_cells_generic_exclude_deprecated
--D
-PULP_BENCHMARK_PROBES=1

@@ -1,0 +1,41 @@
+--- a/hardware/tb/mempool_tb_verilator.sv
++++ b/hardware/tb/mempool_tb_verilator.sv
+@@ -65,8 +65,12 @@
+    *********/
+ 
+-  mempool_system #(
++  mempool_system
++`ifndef PULP_BENCHMARK_POST_SYNTHESIS
++  #(
+     .TCDMBaseAddr(32'h0   ),
+     .BootAddr    (BootAddr)
+-  ) dut (
++  )
++`endif
++  dut (
+     .eoc_o          (eoc          ),
+     .clk_i          (clk          ),
+@@ -101,6 +105,8 @@
+    *  EOC  *
+    *********/
++  bit reset_seen = 0;
+   always_ff @(posedge clk) begin
+-    if (rst_ni && eoc_valid) begin
++    if (!rst_ni) reset_seen <= 1;
++    if (reset_seen && rst_ni && eoc_valid) begin
+       $display("[EOC] Simulation ended at %t (retval = %0d).", $time, eoc);
+       if (eoc != 0) $fatal(1, "Program failed");
+--- a/hardware/tb/verilator/mempool_main/mempool_tb_verilator.cc
++++ b/hardware/tb/verilator/mempool_main/mempool_tb_verilator.cc
+@@ -37,6 +37,11 @@
+   std::vector<std::string> l2_scope;
+   for (int i = 0; i < L2_BANKS; ++i) {
++#ifdef PULP_BENCHMARK_POST_SYNTHESIS
++    l2_scope.push_back("TOP.mempool_tb_verilator.dut.l2_bank_" +
++                       std::to_string(i) + ".ram");
++#else
+     l2_scope.push_back("TOP.mempool_tb_verilator.dut.gen_l2_banks[" +
+                        std::to_string(i) + "].l2_mem");
++#endif
+   }
+   MemArea l2_mem(l2_scope, L2_SIZE / (AXI_DATA_WIDTH / 8), AXI_DATA_WIDTH / 8);

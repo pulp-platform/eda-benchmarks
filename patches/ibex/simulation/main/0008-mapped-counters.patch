@@ -1,0 +1,26 @@
+--- a/examples/simple_system/ibex_simple_system.cc
++++ b/examples/simple_system/ibex_simple_system.cc
+@@ -93,4 +93,5 @@
+   }
+ 
++#ifdef PULP_BENCHMARK_PROBES
+   // Set the scope to the root scope, the ibex_pcount_string function otherwise
+   // doesn't know the scope itself. Could be moved to ibex_pcount_string, but
+@@ -104,4 +105,5 @@
+   std::ofstream pcount_csv("ibex_simple_system_pcount.csv");
+   pcount_csv << ibex_pcount_string(true);
++#endif
+ 
+   return true;
+--- a/dv/verilator/pcount/cpp/ibex_pcounts.cc
++++ b/dv/verilator/pcount/cpp/ibex_pcounts.cc
+@@ -3,4 +3,5 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
++#ifdef PULP_BENCHMARK_PROBES
+ #include <numeric>
+ #include <sstream>
+@@ -88,2 +89,3 @@
+   return pcount_ss.str();
+ }
++#endif

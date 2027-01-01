@@ -2,5 +2,3 @@
 simulation
 -D
 VERILATOR=1
--D
-PULP_BENCHMARK_PROBES=1
