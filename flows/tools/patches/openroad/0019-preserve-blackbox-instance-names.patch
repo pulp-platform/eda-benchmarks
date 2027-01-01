@@ -1,0 +1,89 @@
+diff --git a/openroad/syn/src/elab/backend_builder.cc b/openroad/syn/src/elab/backend_builder.cc
+--- a/openroad/syn/src/elab/backend_builder.cc
++++ b/openroad/syn/src/elab/backend_builder.cc
+@@ -758,7 +758,7 @@
+ }
+ 
+ void BackendGraphBuilder::instantiate_blackbox(std::string_view cell_type,
+-                                               std::string_view,
++                                               std::string_view name,
+                                                std::span<PortConnection> ports,
+                                                std::span<ParameterValue>)
+ {
+@@ -792,8 +792,8 @@
+   }
+ 
+   // Create the Other instance.
+-  syn::Bundle instance_outputs
+-      = g.add<syn::Other>(std::string(cell_type), std::move(syn_ports));
++  syn::Bundle instance_outputs = g.add<syn::Other>(
++      std::string(cell_type), std::move(syn_ports), std::string(name));
+ 
+   // Connect output port placeholders to the instance's output nets.
+   uint32_t out_offset = 0;
+diff --git a/openroad/syn/src/flow/export.cc b/openroad/syn/src/flow/export.cc
+--- a/openroad/syn/src/flow/export.cc
++++ b/openroad/syn/src/flow/export.cc
+@@ -322,7 +322,11 @@
+         }
+         master->setFrozen();
+       }
+-      const std::string inst_name = "u" + std::to_string(inst_counter++);
++      std::string inst_name = other->instanceName();
++      if (inst_name.empty()) {
++        inst_name = "u" + std::to_string(inst_counter);
++      }
++      ++inst_counter;
+       auto* dbinst = odb::dbInst::create(block, master, inst_name.c_str());
+       const BundleView out = g.output(inst);
+       uint32_t output_idx = 0;
+diff --git a/openroad/syn/src/flow/write_aig.cc b/openroad/syn/src/flow/write_aig.cc
+--- a/openroad/syn/src/flow/write_aig.cc
++++ b/openroad/syn/src/flow/write_aig.cc
+@@ -586,8 +586,10 @@
+       addBenchLatchBoundary(cells, cell, pins);
+       return;
+     }
+-    cells.emplace_back(json::object{
+-        {"kind", "opaque"}, {"type", type}, {"pins", std::move(pins)}});
++    cells.emplace_back(json::object{{"kind", "opaque"},
++                                    {"type", type},
++                                    {"name", cell.instanceName()},
++                                    {"pins", std::move(pins)}});
+   }
+ 
+   const ReadOnlyAig& view_;
+diff --git a/openroad/syn/src/ir/Instance.h b/openroad/syn/src/ir/Instance.h
+--- a/openroad/syn/src/ir/Instance.h
++++ b/openroad/syn/src/ir/Instance.h
+@@ -1609,8 +1609,12 @@
+   };
+ 
+   Other() { setEntryType(EntryType::kOther); }
+-  Other(std::string cell_type, std::vector<Port> ports)
+-      : cell_type_(std::move(cell_type)), ports_(std::move(ports))
++  Other(std::string cell_type,
++        std::vector<Port> ports,
++        std::string instance_name = {})
++      : cell_type_(std::move(cell_type)),
++        ports_(std::move(ports)),
++        instance_name_(std::move(instance_name))
+   {
+     setEntryType(EntryType::kOther);
+     for (auto& port : ports_) {
+@@ -1621,6 +1625,7 @@
+   }
+ 
+   const std::string& cellType() const { return cell_type_; }
++  const std::string& instanceName() const { return instance_name_; }
+   const std::vector<Port>& ports() const { return ports_; }
+   uint32_t outputWidth() const { return output_width_; }
+ 
+@@ -1648,6 +1653,7 @@
+  private:
+   std::string cell_type_;
+   std::vector<Port> ports_;
++  std::string instance_name_;
+   uint32_t output_width_ = 0;
+ };
+ 

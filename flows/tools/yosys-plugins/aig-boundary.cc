@@ -138,7 +138,9 @@ struct BenchAigBoundaryPass : Pass
                 {"type", name_of(design, cell->type)},
                 {"pins", std::move(pins)},
             };
-            if (!opaque && !cell->parameters.empty())
+            if (opaque)
+                record["name"] = name_of(design, cell->name);
+            else if (!cell->parameters.empty())
                 record["parameters"] = encode_constants(design, cell->parameters);
             boundary_cells.push_back(std::move(record));
         }

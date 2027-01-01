@@ -75,7 +75,8 @@ def boundary_wrapper_parts(boundary, removed_outputs, children, known_macros):
                     raise ValueError(f'Invalid parameter {name} on AIG boundary cell {cell_type}')
                 params.append(f".{ident(name)}({len(value)}'b{value})")
         parameter = ' #(' + ', '.join(params) + ')' if params else ''
-        lines.append(f'{ident(cell_type)}{parameter} cell_{number}({", ".join(pins)});')
+        instance = cell.get('name') or f'cell_{number}'
+        lines.append(f'{ident(cell_type)}{parameter} {ident(instance)}({", ".join(pins)});')
     return ports, lines, stubs, macros, aig_to_top_port, internal_ports
 
 
