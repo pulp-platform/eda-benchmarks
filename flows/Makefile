@@ -23,7 +23,7 @@ INTRA_THREADS ?=
 AST ?= 0
 CHECK ?= 0
 BLIF ?= 1
-PROBES ?= 0
+PROBES ?= 1
 VERILATOR_COMMAND ?=
 VERILATOR_MODE ?= all
 ifeq ($(and $(filter 1,$(words $(VERILATOR_MODE))),$(filter all build run,$(VERILATOR_MODE))),)
@@ -101,26 +101,26 @@ help:
 	  '' \
 	  'Elaboration and synthesis' \
 	  '  make elaborate' \
-	  '      [AST=0] [PROBES=0] [YOSYS_FULLY_FLATTEN=0]' \
+	  '      [AST=0] [PROBES=1] [YOSYS_FULLY_FLATTEN=0]' \
 	  '      [INTRA_THREADS=<count>] [YOSYS_COMMAND=yosys]' \
 	  '' \
 	  '  make yosys TECH=<technology>' \
-	  '      [CHECK=0] [BLIF=1] [PROBES=0] [YOSYS_FULLY_FLATTEN=0]' \
+	  '      [CHECK=0] [BLIF=1] [PROBES=1] [YOSYS_FULLY_FLATTEN=0]' \
 	  '      [YOSYS_SYNTH=""] [FUSEMACC=1] [YOSYS_BOOTH=0]' \
 	  '      [INTRA_THREADS=<count>] [YOSYS_COMMAND=yosys]' \
 	  '' \
 	  '  make syn TECH=<technology>' \
 	  '      [SYN_ADDER=han_carlson] [SYN_MULTIPLIER=wallace] [SYN_RCA_THRESHOLD=4]' \
-	  '      [FUSEMACC=1] [PROBES=0] [INTRA_THREADS=1] [OPENROAD_COMMAND=openroad]' \
+	  '      [FUSEMACC=1] [PROBES=1] [INTRA_THREADS=1] [OPENROAD_COMMAND=openroad]' \
 	  '' \
 	  'AIG export, optimization, and mapping' \
 	  '  make yosys-aig' \
-	  '      [YOSYS_SYNTH=""] [FUSEMACC=1] [YOSYS_BOOTH=0] [PROBES=0]' \
+	  '      [YOSYS_SYNTH=""] [FUSEMACC=1] [YOSYS_BOOTH=0] [PROBES=1]' \
 	  '      [INTRA_THREADS=<count>] [YOSYS_COMMAND=yosys]' \
 	  '' \
 	  '  make syn-aig' \
 	  '      [SYN_ADDER=han_carlson] [SYN_MULTIPLIER=wallace] [SYN_RCA_THRESHOLD=4]' \
-	  '      [FUSEMACC=1] [PROBES=0] [INTRA_THREADS=1] [OPENROAD_COMMAND=openroad]' \
+	  '      [FUSEMACC=1] [PROBES=1] [INTRA_THREADS=1] [OPENROAD_COMMAND=openroad]' \
 	  '' \
 	  '  make aig-opt AIG_SOURCE=<directory>' \
 	  '      [AIG_OUTPUT=<directory>] [ABC_COMMAND=yosys-abc]' \
@@ -133,9 +133,9 @@ help:
 	  '      [INTRA_THREADS=1] [OPENROAD_COMMAND=openroad]' \
 	  '' \
 	  'Simulation' \
-	  '  make verilator [PROBES=0]' \
+	  '  make verilator [PROBES=1]' \
 	  '  make verilator-netlist TECH=<technology> NETLIST_SOURCE=<directory>' \
-	  '      [PROBES=0] [YOSYS_COMMAND=yosys]' \
+	  '      [PROBES=1] [YOSYS_COMMAND=yosys]' \
 	  '' \
 	  '  Shared simulation options' \
 	  '      [TEST=<test>] [TESTCASE=<testcase>] [TIMEOUT=0] [SEED=1]' \

@@ -43,3 +43,7 @@ set_driving_cell -lib_cell INVx1_ASAP7_75t_R -pin Y $non_clock_inputs
 set_load 1.0 [all_outputs]
 
 set_false_path -from [get_ports {rst_ni jtag_trst_ni debug_req_i}]
+set probe_outputs [get_ports -quiet {probe_retire_o probe_wb_o}]
+if {[llength $probe_outputs] > 0} {
+  set_false_path -to $probe_outputs
+}

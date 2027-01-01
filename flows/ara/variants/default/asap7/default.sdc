@@ -22,3 +22,7 @@ set_case_analysis 0 [get_ports scan_enable_i]
 set_false_path -from [get_ports scan_data_i]
 set_false_path -to [get_ports scan_data_o]
 set_false_path -from [get_ports {rst_ni}]
+set probe_outputs [get_ports -quiet probe_idle_o]
+if {[llength $probe_outputs] > 0} {
+  set_false_path -to $probe_outputs
+}

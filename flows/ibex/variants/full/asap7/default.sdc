@@ -54,3 +54,7 @@ set_false_path -from [get_ports {
   mcounteren_writable_i
   scan_rst_ni
 }]
+set probe_outputs [get_ports -quiet probes_o]
+if {[llength $probe_outputs] > 0} {
+  set_false_path -to $probe_outputs
+}
