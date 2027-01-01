@@ -32,6 +32,10 @@ on:
         description: Export, optimize and map Syn AIGs
         type: boolean
         default: false
+      verilator_netlist:
+        description: Simulate ASAP7 netlists from enabled Yosys and Syn flows
+        type: boolean
+        default: false
       repair_netlist:
         description: Repair netlists from enabled synthesis workflows
         type: boolean
@@ -75,4 +79,5 @@ jobs:
       syn: ${{ inputs.syn }}
       yosys_aig: ${{ inputs.yosys_aig }}
       syn_aig: ${{ inputs.syn_aig }}
+      verilator_netlist: ${{ inputs.verilator_netlist }}
       repair_netlist: ${{ inputs.repair_netlist }}

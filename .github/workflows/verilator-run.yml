@@ -3,6 +3,10 @@ name: Verilator run
 on:
   workflow_dispatch:
     inputs:
+      source:
+        type: choice
+        options: [rtl, yosys, syn]
+        default: rtl
       target:
         required: true
         type: string
@@ -20,6 +24,9 @@ on:
         type: string
   workflow_call:
     inputs:
+      source:
+        type: string
+        default: rtl
       target:
         required: true
         type: string
@@ -41,12 +48,17 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
+  DESIGN: ${{ inputs.target }}
+  TECH: ${{ inputs.source != 'rtl' && 'asap7' || '' }}
+  NETLIST_SOURCE: ${{ inputs.source }}
+  FLOW: ${{ inputs.source == 'rtl' && 'verilator' || 'verilator-netlist' }}
 
 jobs:
   select:
     runs-on: ubuntu-24.04
     outputs:
       parts: ${{ steps.select.outputs.parts }}
+      total: ${{ steps.select.outputs.total }}
     steps:
       - id: select
         env:
@@ -59,15 +71,22 @@ jobs:
               parts, part = int(os.environ['PARTS']), int(os.environ['PART'])
           except ValueError:
               raise SystemExit('parts and part must be integers')
+          if parts == 0:
+              parts = {
+                  'cva6.default': 4, 'spatz.default': 4,
+                  'mempool.terapool': 4, 'cvfpu.full': 8, 'cvfpu.fp32_fma': 8,
+                  'spi_host.default': 6,
+              }.get(os.environ['DESIGN'], 1)
           if parts < 1 or not 0 <= part <= parts:
               raise SystemExit('parts must be positive; part must be between 0 and parts')
           selected = [part] if part else list(range(1, parts + 1))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'total={parts}', file=output)
               output.write('parts=' + json.dumps(selected) + '\n')
           PYTHON
   test:
     needs: select
-    name: ${{ inputs.target }} (${{ matrix.part }}/${{ inputs.parts }})
+    name: ${{ inputs.target }} (${{ matrix.part }}/${{ needs.select.outputs.total }})
     strategy:
       fail-fast: false
       matrix:
@@ -81,13 +100,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential autoconf bison flex libfl-dev help2man gawk cmake libelf-dev libmpfr-dev libgmp-dev zlib1g-dev pkg-config python3-venv
-      - name: Download package
-        run: |
-          version="v$(cat VERSION)"
-          archive="pulp-benchmarks-${version}-simulation.tar.gz"
-          gh release download "$version" --pattern "$archive" --dir "$RUNNER_TEMP/candidate"
-          mkdir benchmarks
-          tar -xzf "$RUNNER_TEMP/candidate/$archive" --strip-components=1 -C benchmarks
+      - uses: ./.github/actions/download-benchmarks
+        with:
+          simulation: 'true'
       - name: Install Spike for Ibex co-simulation
         if: startsWith(inputs.target, 'ibex.')
         run: bash benchmarks/tools/install-spike.sh "$RUNNER_TEMP/spike"
@@ -99,39 +114,35 @@ jobs:
       - name: Download prebuilt simulators
         env:
           RELEASE: simulator-ci-${{ inputs.build_run_id || github.run_id }}
-          ARCHIVE: simulator-${{ inputs.target }}.tar.gz
         run: |
+          archive="simulator-$DESIGN${TECH:+-$TECH-$NETLIST_SOURCE}.tar.gz"
           [[ $(gh release view "$RELEASE" --json isDraft --jq '.isDraft') == true ]] || {
             printf 'Simulator release %s must remain a draft.\n' "$RELEASE" >&2; exit 1;
           }
-          gh release download "$RELEASE" --pattern "$ARCHIVE" --dir "$RUNNER_TEMP/simulators"
-          tar -xzf "$RUNNER_TEMP/simulators/$ARCHIVE" -C benchmarks
-          package_archive="$RUNNER_TEMP/candidate/pulp-benchmarks-v$(cat VERSION)-simulation.tar.gz"
+          gh release download "$RELEASE" --pattern "$archive" --dir "$RUNNER_TEMP/simulators"
+          tar -xzf "$RUNNER_TEMP/simulators/$archive" -C benchmarks
           expected=$(cat benchmarks/ci-simulator/package.sha256)
-          [[ $(sha256sum "$package_archive" | cut -d ' ' -f1) == "$expected" ]] || {
+          [[ $(sha256sum "$BENCHMARK_ARCHIVE" | cut -d ' ' -f1) == "$expected" ]] || {
             printf 'Package differs from the simulator build; rerun the build jobs.\n' >&2; exit 1;
           }
       - name: Select CI partition
-        if: inputs.parts > 1
+        if: needs.select.outputs.total > 1
         env:
-          TARGET: ${{ inputs.target }}
           PART: ${{ matrix.part }}
-          PARTS: ${{ inputs.parts }}
+          PARTS: ${{ needs.select.outputs.total }}
         run: |
           found=0
-          for selection in "benchmarks/${TARGET%%.*}/data"/*/testcases.txt "benchmarks/${TARGET%%.*}/variants/${TARGET#*.}/data"/*/testcases.txt; do
+          for selection in "benchmarks/${DESIGN%%.*}/data"/*/testcases.txt "benchmarks/${DESIGN%%.*}/variants/${DESIGN#*.}/data"/*/testcases.txt; do
             [[ -f $selection ]] || continue
             awk -v part="$PART" -v parts="$PARTS" '(NR - 1) % parts == part - 1' "$selection" > "$selection.part"
             mv "$selection.part" "$selection"
-            printf '%s partition %s/%s: %s tests\n' "$TARGET" "$PART" "$PARTS" "$(wc -l < "$selection")"
+            printf '%s partition %s/%s: %s tests\n' "$DESIGN" "$PART" "$PARTS" "$(wc -l < "$selection")"
             found=1
           done
           [[ $found == 1 ]]
       - name: Test package
-        env:
-          TARGET: ${{ inputs.target }}
         run: |
           export LD_LIBRARY_PATH="$RUNNER_TEMP/spike/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export VERILATOR_SOLVER="$RUNNER_TEMP/solver-tools/bin/z3 --in"
-          make -k -j"$(nproc)" -C benchmarks verilator \
-            DESIGN="$TARGET" VERILATOR_MODE=run
+          make -k -j"$(nproc)" -C benchmarks "$FLOW" \
+            VERILATOR_MODE=run

@@ -3,11 +3,26 @@ name: Verilator build
 on:
   workflow_dispatch:
     inputs:
+      source:
+        type: choice
+        options: [rtl, yosys, syn]
+        default: rtl
+      synthesis_run_id:
+        description: Workflow run containing the ASAP7 netlist (Yosys or Syn only)
+        type: string
+        default: ''
       target:
         required: true
         type: string
   workflow_call:
     inputs:
+      source:
+        type: string
+        default: rtl
+      synthesis_run_id:
+        description: Workflow run containing the ASAP7 netlist (Yosys or Syn only)
+        type: string
+        default: ''
       target:
         required: true
         type: string
@@ -18,6 +33,10 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
+  DESIGN: ${{ inputs.target }}
+  TECH: ${{ inputs.source != 'rtl' && 'asap7' || '' }}
+  NETLIST_SOURCE: ${{ inputs.source }}
+  FLOW: ${{ inputs.source == 'rtl' && 'verilator' || 'verilator-netlist' }}
 
 jobs:
   build:
@@ -33,49 +52,46 @@ jobs:
           sudo apt-get install -y build-essential autoconf bison flex libfl-dev help2man gawk cmake libelf-dev libmpfr-dev libgmp-dev zlib1g-dev pkg-config python3-venv
       - name: Install Clang
         run: sudo apt-get install -y clang-18
-      - name: Download package
-        run: |
-          version="v$(cat VERSION)"
-          archive="pulp-benchmarks-${version}-simulation.tar.gz"
-          gh release download "$version" --pattern "$archive" --dir "$RUNNER_TEMP/candidate"
-          mkdir benchmarks
-          tar -xzf "$RUNNER_TEMP/candidate/$archive" --strip-components=1 -C benchmarks
+      - uses: ./.github/actions/download-benchmarks
+        with:
+          simulation: 'true'
+      - uses: ./.github/actions/download-netlist
+        if: inputs.source != 'rtl'
+        with:
+          source: ${{ inputs.source }}
+          synthesis_run_id: ${{ inputs.synthesis_run_id || github.run_id }}
+      - uses: ./.github/actions/prepare-technology
+        if: inputs.source != 'rtl'
+      - uses: ./.github/actions/install-yosys
+        if: inputs.source != 'rtl'
       - name: Install Spike for Ibex co-simulation
         if: startsWith(inputs.target, 'ibex.')
         run: bash benchmarks/tools/install-spike.sh "$RUNNER_TEMP/spike"
       - name: Identify simulator
         id: simulator
-        env:
-          TARGET: ${{ inputs.target }}
-        run: printf 'pin=%s\n' "$(bash benchmarks/tools/install-verilator.sh --pin "$TARGET")" >> "$GITHUB_OUTPUT"
+        run: printf 'pin=%s\n' "$(bash benchmarks/tools/install-verilator.sh --pin "$DESIGN")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/verilator-tools
           key: verilator-${{ steps.simulator.outputs.pin }}-ubuntu-24.04-${{ hashFiles('benchmarks/tools/install-verilator.sh') }}
       - name: Install simulator
         id: verilator
-        env:
-          TARGET: ${{ inputs.target }}
         run: |
-          simulator=$(JOBS="$(nproc)" bash benchmarks/tools/install-verilator.sh "$TARGET" "$RUNNER_TEMP/verilator-tools")
+          simulator=$(JOBS="$(nproc)" bash benchmarks/tools/install-verilator.sh "$DESIGN" "$RUNNER_TEMP/verilator-tools")
           printf 'command=%s\n' "$simulator" >> "$GITHUB_OUTPUT"
       - name: Build simulators
         env:
-          TARGET: ${{ inputs.target }}
           SIMULATOR: ${{ steps.verilator.outputs.command }}
         run: |
           export PKG_CONFIG_PATH="$RUNNER_TEMP/spike/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          make -k -j"$(nproc)" -C benchmarks verilator \
-            DESIGN="$TARGET" VERILATOR_COMMAND="$SIMULATOR" VERILATOR_MODE=build
+          make -k -j"$(nproc)" -C benchmarks "$FLOW" \
+            VERILATOR_COMMAND="$SIMULATOR" VERILATOR_MODE=build
       - name: Archive simulators and license material
         id: archive
-        env:
-          TARGET: ${{ inputs.target }}
         run: |
-          archive="simulator-${TARGET}.tar.gz"
-          package_archive="$RUNNER_TEMP/candidate/pulp-benchmarks-v$(cat VERSION)-simulation.tar.gz"
-          python3 .github/scripts/package-simulator.py benchmarks "$TARGET" \
-            "$package_archive" "$RUNNER_TEMP/$archive"
+          archive="simulator-$DESIGN${TECH:+-$TECH-$NETLIST_SOURCE}.tar.gz"
+          python3 .github/scripts/package-simulator.py benchmarks "$DESIGN" --source "$NETLIST_SOURCE" \
+            "$BENCHMARK_ARCHIVE" "$RUNNER_TEMP/$archive"
           printf 'archive=%s\n' "$archive" >> "$GITHUB_OUTPUT"
       - name: Upload simulators to draft release
         env:

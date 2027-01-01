@@ -1,24 +1,30 @@
 name: Download benchmarks
-description: Extract the RTL candidate for the checked-out VERSION into benchmarks/
+description: Extract the candidate for the checked-out VERSION into benchmarks/
+inputs:
+  simulation:
+    description: Download the package with simulation tests
+    default: 'false'
 runs:
   using: composite
   steps:
     - name: Download benchmarks
       shell: bash
       env:
+        SUFFIX: ${{ inputs.simulation == 'true' && '-simulation' || '' }}
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
       run: |
         version="v$(cat VERSION)"
-        gh release download "$version" --pattern "pulp-benchmarks-${version}.tar.gz" --dir "$RUNNER_TEMP/candidate"
+        archive="pulp-benchmarks-${version}${SUFFIX}.tar.gz"
+        gh release download "$version" --pattern "$archive" --dir "$RUNNER_TEMP/candidate"
         mkdir benchmarks
-        tar -xzf "$RUNNER_TEMP/candidate/pulp-benchmarks-${version}.tar.gz" --strip-components=1 -C benchmarks
+        tar -xzf "$RUNNER_TEMP/candidate/$archive" --strip-components=1 -C benchmarks
         if [[ ! $DESIGN =~ ^[a-z0-9_]+\.[a-z0-9_]+$ || ! -s benchmarks/${DESIGN%.*}/variants/${DESIGN#*.}/filelist.f ]]; then
           echo "Unknown package design: $DESIGN" >&2
           exit 1
         fi
-        if [[ ! $TECH =~ ^[a-z0-9_-]+$ || ! -f benchmarks/technologies/$TECH/setup.sh ]]; then
+        if [[ -z $SUFFIX || -n $TECH ]] && [[ ! $TECH =~ ^[a-z0-9_-]+$ || ! -f benchmarks/technologies/$TECH/setup.sh ]]; then
           echo "Unknown package technology: $TECH" >&2
           exit 1
         fi
-        echo "BENCHMARK_ARCHIVE=$RUNNER_TEMP/candidate/pulp-benchmarks-${version}.tar.gz" >> "$GITHUB_ENV"
+        echo "BENCHMARK_ARCHIVE=$RUNNER_TEMP/candidate/$archive" >> "$GITHUB_ENV"

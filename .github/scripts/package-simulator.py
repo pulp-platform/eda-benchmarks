@@ -11,13 +11,18 @@ import tempfile
 parser = argparse.ArgumentParser()
 parser.add_argument('package', type=Path)
 parser.add_argument('target')
+parser.add_argument('--source', choices=('rtl', 'yosys', 'syn'), default='rtl')
 parser.add_argument('package_archive', type=Path)
 parser.add_argument('output', type=Path)
 args = parser.parse_args()
 package = args.package.resolve()
 licenses = Path(__file__).resolve().with_name('simulator-licenses')
 family, variant = args.target.split('.')
-build = package / family / 'variants' / variant / 'build/verilator'
+variant_dir = package / family / 'variants' / variant
+if args.source == 'rtl':
+    build = variant_dir / 'build/verilator'
+else:
+    build = variant_dir / 'asap7/build/verilator-netlist' / args.source
 executables = sorted(p for p in build.glob('*/V*') if p.is_file() and p.stat().st_mode & 0o111)
 if not executables:
     parser.error(f'No simulator executables found in {build}')

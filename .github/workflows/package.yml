@@ -68,6 +68,7 @@ jobs:
           printf '%s\n' "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" > benchmarks/SOURCE_URL
           printf 'simulation\n' > benchmarks/PACKAGE_KIND
           package="pulp-benchmarks-${VERSION}"
+          sha256sum "${package}.tar.gz" | cut -d' ' -f1 > benchmarks/RTL_PACKAGE_SHA256
           mkdir -p dist/simulation
           mv benchmarks "dist/simulation/$package"
           tar --sort=name --owner=0 --group=0 --numeric-owner \

@@ -3,6 +3,14 @@ name: Verilator target
 on:
   workflow_dispatch:
     inputs:
+      source:
+        type: choice
+        options: [rtl, yosys, syn]
+        default: rtl
+      synthesis_run_id:
+        description: Workflow run containing the ASAP7 netlist (Yosys or Syn only)
+        type: string
+        default: ''
       target:
         required: true
         type: string
@@ -11,11 +19,18 @@ on:
         type: number
   workflow_call:
     inputs:
+      source:
+        type: string
+        default: rtl
+      synthesis_run_id:
+        description: Workflow run containing the ASAP7 netlist (Yosys or Syn only)
+        type: string
+        default: ''
       target:
         required: true
         type: string
       parts:
-        default: 1
+        default: 0
         type: number
 
 permissions:
@@ -26,9 +41,12 @@ jobs:
     uses: ./.github/workflows/verilator-build.yml
     with:
       target: ${{ inputs.target }}
+      source: ${{ inputs.source }}
+      synthesis_run_id: ${{ inputs.synthesis_run_id }}
   run:
     needs: build
     uses: ./.github/workflows/verilator-run.yml
     with:
       target: ${{ inputs.target }}
+      source: ${{ inputs.source }}
       parts: ${{ inputs.parts }}

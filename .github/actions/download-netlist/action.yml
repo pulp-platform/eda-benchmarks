@@ -39,7 +39,11 @@ runs:
         }
         gh release download "$tag" --pattern "$archive" --dir "$work"
         expected=$(tar -xOzf "$work/$archive" package.sha256)
-        actual=$(sha256sum "$BENCHMARK_ARCHIVE" | cut -d' ' -f1)
+        if [[ $(cat benchmarks/PACKAGE_KIND) == simulation ]]; then
+          actual=$(cat benchmarks/RTL_PACKAGE_SHA256)
+        else
+          actual=$(sha256sum "$BENCHMARK_ARCHIVE" | cut -d' ' -f1)
+        fi
         [[ $expected == "$actual" ]] || {
           echo "Package differs from synthesis run $run_id. Rebuild the netlist." >&2
           exit 1
