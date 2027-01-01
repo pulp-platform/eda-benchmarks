@@ -415,6 +415,7 @@ RTL and post-synthesis simulation use the same Verilator version for each design
 | Designs                            | Verilator pin                    |
 | ---------------------------------- | -------------------------------- |
 | Ara                                | 06263ec7 (5.047 development)     |
+| MemPool and Snitch Cluster         | fbe7eba7 (5.055 development)     |
 | Spatz                              | `verilator==5.48.0`              |
 | All other supported designs        | `verilator==5.54.0`              |
 
