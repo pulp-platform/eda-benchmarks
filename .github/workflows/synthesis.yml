@@ -61,6 +61,14 @@ jobs:
           - snitch_cluster.default
           - snitch_cluster.default_latch
           - snitch_cluster.occamy
+          - mempool.minpool
+          - mempool.mempool
+          - mempool.terapool
+          - nvdla.top
+          - cheshire.default
+          - spatz.default
+          - ara.default
+          - redmule.default
     uses: ./.github/workflows/synthesis-target.yml
     with:
       target: ${{ matrix.target }}
@@ -68,4 +76,4 @@ jobs:
       syn: ${{ inputs.syn }}
       yosys_aig: ${{ inputs.yosys_aig }}
       syn_aig: ${{ inputs.syn_aig }}
-      repair_netlist: ${{ inputs.repair_netlist }}
+      repair_netlist: ${{ inputs.repair_netlist && matrix.target != 'snitch_cluster.occamy' }}

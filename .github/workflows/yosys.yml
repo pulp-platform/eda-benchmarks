@@ -36,15 +36,7 @@ jobs:
       - uses: ./.github/actions/install-yosys
       - uses: ./.github/actions/prepare-technology
       - name: Synthesize designs
-        run: |
-          check=1
-          case "$DESIGN" in
-            ita.default|pulp_c910.default)
-              check=0
-              printf 'Skipping netlist readback for %s on %s: CHECK=1 readback can exceed runner memory.\n' "$DESIGN" "$TECH"
-              ;;
-          esac
-          make -C benchmarks yosys CHECK="$check" INTRA_THREADS="$(nproc)"
+        run: make -C benchmarks yosys CHECK=1 INTRA_THREADS="$(nproc)"
       - uses: ./.github/actions/upload-netlist
         with:
           source: yosys

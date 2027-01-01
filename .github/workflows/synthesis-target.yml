@@ -106,3 +106,11 @@ jobs:
       target: ${{ inputs.target }}
       technology: asap7
       source: aig-map/aig-opt/yosys-aig
+  repair_syn_aig:
+    needs: syn_aig
+    if: inputs.repair_netlist
+    uses: ./.github/workflows/repair-netlist.yml
+    with:
+      target: ${{ inputs.target }}
+      technology: asap7
+      source: aig-map/aig-opt/syn-aig
