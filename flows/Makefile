@@ -147,8 +147,8 @@ list: openroad_techs = $(patsubst technologies/%/openroad/setup.tcl,%,$(wildcard
 list: netlist_sim_techs = $(patsubst technologies/%/yosys/derive_functional_models.tcl,%, \
     $(wildcard technologies/*/yosys/derive_functional_models.tcl))
 list:
-	@printf '%-32s %-42s %-16s %-16s %-18s %s\n' DESIGN YOSYS/AIG-MAP SYN OPENROAD VERILATOR-NETLIST TESTS
-	@$(foreach target,$(TARGETS),printf '%-32s %-42s %-16s %-16s %-18s %s\n' '$(target)' \
+	@printf '%-32s %-43s %-16s %-16s %-43s %s\n' DESIGN YOSYS/AIG-MAP SYN OPENROAD VERILATOR-NETLIST TESTS
+	@$(foreach target,$(TARGETS),printf '%-32s %-43s %-16s %-16s %-43s %s\n' '$(target)' \
 	  '$(or $(yosys_techs),-)' '$(or $(syn_techs),-)' '$(or $(openroad_techs),-)' \
 	  '$(or $(netlist_sim_techs),-)' '$(or $(call verilator_tests,$(target)),-)';)
 

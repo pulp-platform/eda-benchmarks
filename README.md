@@ -76,14 +76,14 @@ Prepared RTL, headers, variant-specific file lists, constraints, and flow script
   variants/<variant>/
     *.sv                        benchmark top/wrapper sources
     <technology>/default.sdc    technology-specific constraints (ASAP7 only)
-    yosys.tcl, syn.tcl          optional synthesis flow overrides
-    yosys-aig.tcl, syn-aig.tcl  optional AIG flow overrides
-    blackboxes.tcl              blackbox module names
-    syn-slang.args              Slang options shared by Syn flows (optional)
-    yosys-slang.args            Slang options shared by Yosys flows (optional)
+    <flow>.tcl                  optional synthesis or AIG export override
+    blackboxes.tcl              black-box module names
+    <tool>-slang.args           optional Slang arguments for yosys or syn
     filelist.f                  RTL file list
     data/                       variant-specific simulation support and test data
-    verilator/<testbench>/      simulation file list and test settings
+    verilator/<testbench>/      RTL simulation file list and shared test settings
+    verilator-netlist/
+      <testbench>/              post-synthesis simulation file list and additional test settings
 targets.mk                      target list
 testbenches.mk                  testbench tops for exported simulation tests
 tools/install-verilator.sh      optional installer for the design's pinned simulator
@@ -95,31 +95,26 @@ tools/patches/openroad/         OpenROAD Syn patches
 tools/abc_db/                   bundled ABC Lazy Man's Synthesis library
 Makefile                        flow entry point
 common/
-  backup.sh                     timestamped output backups
-  elaborate.sh                  Yosys elaboration launcher
-  elaborate.tcl                 Yosys elaboration flow
-  yosys.sh, syn.sh              synthesis flow launchers
-  yosys.tcl, syn.tcl            default synthesis flows
-  yosys-aig.sh, syn-aig.sh      AIG flow launchers
-  yosys-aig.tcl, syn-aig.tcl    default AIG flows
-  aig-opt.sh                    combinational AIG optimization
-  aig-map.sh                    AIG mapping launcher
-  aig-map.tcl                   AIG mapping flow
-  aig-map/                      Python helpers for AIG mapping
-  repair-netlist.sh             OpenROAD netlist repair launcher
-  repair-netlist.tcl            OpenROAD netlist repair flow
-  repair-netlist/               Python helper for OpenROAD netlist repair
-  yosys-launcher.sh             shared Yosys command and version detection
-  yosys-routines.tcl            shared Yosys procedures
-  syn-routines.tcl              shared Syn procedures
+  <flow>.sh                     flow launcher
+  <flow>.tcl                    default Tcl script for flows that use one
+  <flow>/                       Python helpers for aig-map, repair-netlist, and verilator-netlist
+  <tool>-launcher.sh            shared command setup for yosys, syn, and openroad
+  <tool>-routines.tcl           shared routines for yosys and syn
+  verilator-routines.sh         shared Verilator routines
+  verilator-make.sh             GNU Make jobserver integration
+  slang-args.tcl                shared Slang options
+  aig-opt.script                ABC optimization script
   stubs/latches.v               generic latch boundaries for Syn AIG export
-  verilator.sh                  Verilator build and simulation launcher
+  convert_blackbox_metadata.py  shared black-box metadata conversion
+  backup.sh                     timestamped output backups
+technologies/common/derive_functional_models.tcl
+                                shared functional model generation and latch handling
 technologies/<technology>/
   setup.sh                      technology setup
   technology/                   user-provided technology collateral
-  yosys/setup.tcl               technology-specific Yosys setup
-  syn/setup.tcl                 technology-specific Syn setup
-  openroad/setup.tcl            technology-specific OpenROAD setup
+  <tool>/setup.tcl              technology setup for yosys, syn, or openroad
+  yosys/derive_functional_models.tcl
+                                functional cell model generation for simulation
 LICENSE                         license and third-party notices
 ```
 
@@ -205,9 +200,11 @@ Elaboration logs are written to `<design>/variants/<variant>/logs/elaborate.log`
 
 ### Technology setup
 
+All four technologies support Yosys synthesis, AIG mapping, and post-synthesis simulation. Syn and netlist repair currently support only ASAP7.
+
 To automate the steps below, run `bash technologies/<technology>/setup.sh` from the package root. The script exits with an error if `technologies/<technology>/technology` already exists.
 
-For ASAP7, Yosys, Syn, and AIG mapping use the RVT TT NLDM Liberty files in `technologies/asap7/technology/LIB/NLDM/`. Syn also needs the technology LEF in `techlef_misc/` and the RVT cell LEF in `LEF/`. Netlist repair additionally requires the LVT and SLVT TT NLDM Liberty files and matching cell LEFs.
+For ASAP7, Yosys, Syn, AIG mapping, and post-synthesis simulation use the RVT TT NLDM Liberty files in `technologies/asap7/technology/LIB/NLDM/`. Syn also needs the technology LEF in `techlef_misc/` and the RVT cell LEF in `LEF/`. Netlist repair additionally requires the LVT and SLVT TT NLDM Liberty files and matching cell LEFs.
 
 If you already have an ASAP7 checkout with the required Liberty files extracted, link it into place:
 
@@ -215,7 +212,7 @@ If you already have an ASAP7 checkout with the required Liberty files extracted,
 ln -s /path/to/asap7 technologies/asap7/technology
 ```
 
-To prepare a fresh checkout for all four flows, run the following commands from the package root with Git and `7z` installed.
+To prepare a fresh ASAP7 checkout for all flows, run the following commands from the package root with Git and `7z` installed.
 
 ```sh
 technology=technologies/asap7/technology
@@ -257,7 +254,7 @@ git -C "$technology" fetch --depth 1 origin "$revision"
 git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
-Setup combines the header `liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 degrees Celsius, 5 V). The assembled Liberty file is written to the target's `results/yosys/` directory. Select this flow with `TECH=gf180mcu_7t`.
+Setup combines the header `liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 degrees Celsius, 5 V). Yosys writes the assembled Liberty file to `results/yosys/`. Post-synthesis simulation assembles its own copy in the simulator build directory. Select this flow with `TECH=gf180mcu_7t`.
 
 </details>
 
@@ -281,7 +278,7 @@ git -C "$technology" fetch --depth 1 origin "$revision"
 git -C "$technology" checkout --detach FETCH_HEAD
 ```
 
-Setup combines the header `liberty/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 degrees Celsius, 5 V). The assembled Liberty file is written to the target's `results/yosys/` directory. Select this flow with `TECH=gf180mcu_9t`.
+Setup combines the header `liberty/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib` with matching per-cell files under `cells/` (TT, 25 degrees Celsius, 5 V). Yosys writes the assembled Liberty file to `results/yosys/`. Post-synthesis simulation assembles its own copy in the simulator build directory. Select this flow with `TECH=gf180mcu_9t`.
 
 </details>
 
@@ -326,11 +323,13 @@ Set `TECH` explicitly for `yosys`, `syn`, `aig-map`, `repair-netlist`, and `veri
 
 For each target, `common/yosys.sh` enters the variant directory and runs the variant's `yosys.tcl` when present, otherwise `common/yosys.tcl`. The flow uses common routines in `common/yosys-routines.tcl` as well as the variant's `blackboxes.tcl` and any optional `yosys-slang.args`.
 
-The provided synthesis script is minimalistic. It uses `proc -noopt`, then `opt_clean` and `memory_collect` to prepare cells for hierarchy cost estimation, preserves blackbox boundaries, and partially flattens the design using `keep_hierarchy -min_cost 5000` followed by `flatten`. The shared custom flow runs `opt -noff -hier`, `check`, `memory_map`, `wreduce`, and `peepopt`. It then applies the selected Booth and MACC passes before `techmap`, followed by `opt -noff`, `opt_dff`, and `opt_clean`. Each technology defines `map_latches` in its `yosys/setup.tcl` to map latches before flip-flop and combinational cell mapping. Flip-flop legalization is handled internally by `dfflibmap`.
+The provided synthesis script is minimalistic. It uses `proc -noopt`, then `opt_clean` and `memory_collect` to prepare cells for hierarchy cost estimation, preserves black-box boundaries, and partially flattens the design using `keep_hierarchy -min_cost 5000` followed by `flatten`. The shared custom flow runs `opt -noff -hier`, `check`, `memory_map`, `wreduce`, and `peepopt`. It then applies the selected Booth and MACC passes before `techmap`, followed by `opt -noff`, `opt_dff`, and `opt_clean`. Each technology defines `map_latches` in its `yosys/setup.tcl` to map latches before flip-flop and combinational cell mapping. Flip-flop legalization is handled internally by `dfflibmap`.
 
 Set `YOSYS_SYNTH=synth` to use the built-in flow of Yosys. Pass additional options in the same string, for example `YOSYS_SYNTH="synth -noshare"`. The flow adds `-noabc` and the top module. By default, `YOSYS_SYNTH` is empty and the custom flow runs. Set `YOSYS_FULLY_FLATTEN=1` on `make yosys` to flatten synthesizable hierarchy (within each synthesis stage for mempool and snitch_cluster variants).
 
 Word-level multiply-accumulate fusion is used by default. Set `FUSEMACC=0` to disable fusion. When using built-in `synth`, this passes `-noalumacc` to built-in `synth`. `YOSYS_BOOTH=1 FUSEMACC=0` runs Yosys's native `booth` pass. With `YOSYS_BOOTH=1 FUSEMACC=1`, the custom flow runs `alumacc-booth` for fused multiply-accumulate cells, then native `booth` for any remaining multipliers. Build the plugin first with `tools/build-yosys-plugins.sh`. The plugin follows the native pass's minimum widths of 4 bits per operand and 8 bits for the result. `YOSYS_BOOTH` defaults to `0`.
+
+By default, `PROBES=1` exposes optional outputs used by the testbenches. Set `PROBES=0` to omit them during elaboration, Yosys or Syn synthesis, or AIG export.
 
 The largest variants use hierarchical synthesis to avoid elaborating and mapping the entire design at once. `mempool.mempool` and `mempool.terapool` synthesize one shared tile implementation, the group interconnect, and the top-level system as separate stages. `snitch_cluster.default` and `snitch_cluster.default_latch` synthesize one shared implementation for the eight compute cores, a separate DMA core, and then the cluster. `snitch_cluster.occamy` uses the same core and cluster stages, then synthesizes the top level with 48 instances of the shared cluster. Each synthesized child becomes a boundary while its parent is processed. With `CHECK=1`, the emitted netlists are reloaded together for the final structural check.
 
@@ -402,7 +401,7 @@ Run the mapping or synthesis target first. Set `NETLIST_SOURCE` to its output di
 make repair-netlist DESIGN=serial_link.default TECH=asap7 NETLIST_SOURCE=aig-map/aig-opt/yosys-aig
 ```
 
-OpenROAD loads the technology libraries and the variant's `default.sdc`, removes buffers, then runs electrical repair and setup timing repair before placement. It writes the repaired netlist `<top>.v` and a `filelist.f` listing only that file under `<design>/variants/<variant>/<technology>/results/repair-netlist/<NETLIST_SOURCE>/`. The `before/` and `after/` directories under `<design>/variants/<variant>/<technology>/reports/repair-netlist/<NETLIST_SOURCE>/` each contain `area.rpt`, `wns.rpt`, and `timing.rpt`. The ASAP7 setup requires RVT, LVT, and SLVT TT Liberty files and their matching LEFs. The flow copies `blackboxes.json` when available or generates it from Syn or Yosys blackbox port data. It uses this metadata to generate zero-area, zero-delay macro views.
+OpenROAD loads the technology libraries and the variant's `default.sdc`, removes buffers, then runs electrical repair and setup timing repair before placement. It writes the repaired netlist `<top>.v` and a `filelist.f` listing only that file under `<design>/variants/<variant>/<technology>/results/repair-netlist/<NETLIST_SOURCE>/`. The `before/` and `after/` directories under `<design>/variants/<variant>/<technology>/reports/repair-netlist/<NETLIST_SOURCE>/` each contain `area.rpt`, `wns.rpt`, and `timing.rpt`. The ASAP7 setup requires RVT, LVT, and SLVT TT Liberty files and their matching LEFs. The flow copies `blackboxes.json` when available or generates it from Syn or Yosys black-box port data. It uses this metadata to generate zero-area, zero-delay macro views.
 
 
 ## Simulation tools
@@ -411,7 +410,7 @@ Use the simulation archive for the commands in this section and the simulation f
 
 Simulation requires Verilator, a C++ compiler, GNU Make, GNU `timeout`, Z3 (pinned version: 4.13.3), `libelf-dev`, MPFR/GMP development libraries, `pkg-config`, and lowRISC Spike (pinned commit: `aadf648`).
 
-The installer uses the following Verilator versions for RTL simulation. The prebuilt `verilator==5.54.0` package requires Python 3.11 or newer.
+RTL and post-synthesis simulation use the same Verilator version for each design. The prebuilt `verilator==5.54.0` package requires Python 3.11 or newer.
 
 | Designs                            | Verilator pin                    |
 | ---------------------------------- | -------------------------------- |
@@ -431,7 +430,7 @@ The optional tool installation scripts are prepared for Linux x86-64. The pinned
 [JOBS=<workers>] bash tools/install-verilator.sh ibex.minimal [<installation-directory>]
 ```
 
-The installer avoids duplicating the same Verilator versions if already installed. Source builds require autoconf, bison, flex (including `libfl-dev` on Ubuntu), help2man, and Git. Python-package installation requires Python (selectable via `PYTHON`) with `venv` and pip. The installed `verilator-cli` can be used without activating the venv. The runner supplies the Python package's required compiler settings automatically.
+The installer avoids duplicating the same Verilator versions if already installed. Source builds require autoconf, bison, flex (including `libfl-dev` on Ubuntu), help2man, and Git. The source build defaults to `clang-18` and `clang++-18`. Set `CC` and `CXX` to select other compilers. Python-package installation requires Python (selectable via `PYTHON`) with `venv` and pip. The installed `verilator-cli` can be used without activating the venv. The runner supplies the Python package's required compiler settings automatically.
 
 The pinned Spike build can be installed by the command below. The installer defaults to `tools/install/spike/` and prints the installation directory:
 
@@ -448,29 +447,33 @@ The `verilator` target runs top-level testbenches with RTL designs and upstream 
 make verilator DESIGN=ibex.minimal TEST=ibex_simple_system_tb VERILATOR_COMMAND=/path/to/verilator
 ```
 
-A testbench is a simulation harness selected by TEST. Run `make list` to find available testbenches. With neither `DESIGN` nor `TEST` specified, the flow runs all exported tests.
+Run `make list` to find available testbenches. Use `DESIGN` to select a variant and `TEST` to select a testbench. With neither `DESIGN` nor `TEST` specified, the flow runs all exported tests.
 
-A testbench may have multiple testcases, each with distinct inputs and arguments. For those testbenches with multiple testcases, testcase names are listed in `<design>/data/<testbench>/testcases.txt` or `<design>/variants/<variant>/data/<testbench>/testcases.txt`. By default, all testcases are run for each testbench. TESTCASE can be used to select a specific testcase.
-
-Select an individual testcase:
+Testbenches with multiple testcases list them in `<design>/data/<testbench>/testcases.txt` or `<design>/variants/<variant>/data/<testbench>/testcases.txt`. By default, each testbench runs all its testcases. Use `TESTCASE` to select one.
 
 ```sh
 make verilator DESIGN=ibex.minimal TEST=ibex_riscv_compliance_tb TESTCASE=rv32i_I-ADD-01 VERILATOR_COMMAND=/path/to/verilator
 ```
 
-Make's -j shares a worker limit across C++ compilation and testcase execution for all testbenches. Other options are listed below.
+GNU Make's `-j` shares a worker limit across C++ compilation and testcase execution. Both `verilator` and `verilator-netlist` accept these options.
 
-| Option  | Meaning                           | Default       |
-| ------- | --------------------------------- | ------------- |
-| SEED    | Default testcase seed             | 1             |
-| TIMEOUT | Build/testcase timeout in seconds | 0 (unlimited) |
+| Option           | Meaning                                                     | Default         |
+| ---------------- | ----------------------------------------------------------- | --------------- |
+| `VERILATOR_MODE` | `all` builds and runs, `build` builds only, `run` runs only | `all`           |
+| `PROBES`         | Enable optional testbench probes when building              | `1`             |
+| `SEED`           | Default testcase seed                                       | `1`             |
+| `TIMEOUT`        | Timeout in seconds per Verilator build or testcase          | `0` (unlimited) |
+
+`VERILATOR_MODE=run` checks only that the simulator executable exists. Rebuild after changing sources, netlists, or build options.
 
 Under `<design>/variants/<variant>/`, `build/verilator/<testbench>/` contains generated C++, object files, and the simulation executable. `logs/verilator/<testbench>/` contains `build.log` and a `<testcase>/` subdirectory for each testcase containing `run.log` and generated outputs. Benches without a testcase list write their `run.log` and outputs directly into `logs/verilator/<testbench>/`. Existing build and log directories are backed up with timestamps.
 
 
 ### Post-synthesis simulation
 
-The `verilator-netlist` target runs the same testbenches against a synthesized netlist. First synthesize the design, then set `NETLIST_SOURCE` to the output directory relative to `<design>/variants/<variant>/<technology>/results/`.
+The `verilator-netlist` target runs the same testbenches against a synthesized netlist. Set `TECH` to the technology used to map the netlist. Keep `PROBES=1` for synthesis and simulation when the testbench needs probe outputs.
+
+First synthesize the design, then set `NETLIST_SOURCE` to the output directory relative to `<design>/variants/<variant>/<technology>/results/`.
 
 ```sh
 make yosys DESIGN=ibex.minimal TECH=asap7
@@ -478,12 +481,16 @@ make verilator-netlist DESIGN=ibex.minimal TECH=asap7 NETLIST_SOURCE=yosys \
     TEST=ibex_simple_system_tb VERILATOR_COMMAND=/path/to/verilator
 ```
 
-The simulator build uses Yosys to generate functional cell models from the technology libraries, including when `NETLIST_SOURCE=syn`. Set `YOSYS_COMMAND` if `yosys` is unavailable on your PATH.
+For Syn, run `make syn` with the same design and technology and set `NETLIST_SOURCE=syn`. For a mapped AIG, use `NETLIST_SOURCE=aig-map/<AIG_SOURCE>`, for example `NETLIST_SOURCE=aig-map/aig-opt/yosys-aig`.
+
+The simulator build uses Yosys to generate functional Verilog models from Liberty files. The technology scripts add models for C4M latches and GF180MCU clock gates that Yosys skips. Set `YOSYS_COMMAND` if `yosys` is unavailable on your `PATH`.
+
+Under `<design>/variants/<variant>/<technology>/`, the build and log directories are `build/verilator-netlist/<NETLIST_SOURCE>/<testbench>/` and `logs/verilator-netlist/<NETLIST_SOURCE>/<testbench>/`. The log layout matches RTL simulation.
 
 
 ### Testbenches
 
-In the exported package, build and runtime settings live under `<design>/variants/<variant>/verilator/<testbench>/`:
+Both simulation targets use the build and runtime settings under `<design>/variants/<variant>/verilator/<testbench>/`.
 
 | File                          | Purpose                                                    |
 | ----------------------------- | ---------------------------------------------------------- |
@@ -492,6 +499,8 @@ In the exported package, build and runtime settings live under `<design>/variant
 | pkg_config.txt                | Host library package names                                 |
 | verilator.args, verilator.vlt | Simulator build arguments and optional configuration       |
 | run.args                      | Simulator runtime arguments, one per line                  |
+
+RTL simulation reads `verilator/<testbench>/filelist.f`. For post-synthesis simulation, `verilator-netlist/<testbench>/filelist.f` lists the testbench and support sources. The selected result directory's `filelist.f` lists the synthesized Verilog files. The `verilator-netlist/<testbench>/` directory may also contain extra `verilator.args`, a hierarchy configuration, or a `prepare.py` script for memory models.
 
 Shared simulation data is under `<design>/data/`. Variant-specific data is under `<design>/variants/<variant>/data/`. Both use the following structure, with files varying by testbench:
 
@@ -547,7 +556,7 @@ The package includes Hello World, the upstream CI matrix-multiplication testcase
 
 The package runs all 85 upstream traces for `nv_small_256_full`, with CRC checks. The upstream UVM testbench is excluded because its UVMConnect interface is unsupported by the tested Verilator versions.
 
-#### OPOPE
+#### O-POPE
 
 The package runs all 17 upstream CI testcases using FP16 and FP8FP16.
 
@@ -565,7 +574,7 @@ The package runs all 16 upstream one-channel traffic combinations. Upstream four
 
 #### Snitch Cluster
 
-The default and default-latch variants run 154 upstream runtime/ISA and kernel cases, including Python-verified kernels. The minimal variant runs 151 cases, excluding GELU, correlation, and K-means because it lacks floating-point divide/square-root hardware. A shared venv is created automatically for the Python verifiers. A separate nonblocking assignment updates the latch read value to avoid a race in Verilator.
+The `default` and `default_latch` variants run 154 upstream runtime/ISA and kernel cases, including Python-verified kernels. The `minimal` variant runs 151 cases, excluding GELU, correlation, and K-means because it lacks floating-point divide/square-root hardware. A shared venv is created automatically for the Python verifiers. A separate nonblocking assignment updates the latch read value to avoid a race in Verilator.
 
 The Occamy variant aggregates 48 default clusters and has no simulation testbench.
 
@@ -585,11 +594,10 @@ OpenTitan's verification environment is adapted to the PULP register bus using `
 ### Simulation
 
 - The simulation flow does not validate propagation of unknown (`X`) values.
-- The provided flows do not verify functional correctness or equivalence after synthesis. For post-synthesis simulation, testbenches that directly access internal signals or memories may need adaptation. Passing structural checks alone does not establish functional correctness.
 
 ### Synthesis
 
-- Some target-specific Slang options ignore assertions; Mempool also ignores initial blocks.
+- Elaboration and synthesis use Slang with `--ignore-assertions` for all designs.
 
 ### Design configurations
 
