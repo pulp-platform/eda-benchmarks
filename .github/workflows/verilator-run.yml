@@ -140,6 +140,13 @@ jobs:
             found=1
           done
           [[ $found == 1 ]]
+      - name: Set SPI Host polling delay
+        if: inputs.target == 'spi_host.default'
+        working-directory: benchmarks/spi_host/data/spi_host_tb
+        run: |
+          for args in spi_host_{event,smoke,speed,spien,status_stall}_seed*/run.args; do
+            echo '+poll_delay_ns=1000' >> "$args"
+          done
       - name: Test package
         run: |
           export LD_LIBRARY_PATH="$RUNNER_TEMP/spike/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

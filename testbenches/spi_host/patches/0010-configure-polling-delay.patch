@@ -1,0 +1,75 @@
+--- a/hw/ip/spi_host/dv/env/seq_lib/spi_host_base_vseq.sv
++++ b/hw/ip/spi_host/dv/env/seq_lib/spi_host_base_vseq.sv
+@@ -12,6 +12,7 @@
+   `uvm_object_utils(spi_host_base_vseq)
+   `uvm_object_new
+ 
++  uint poll_delay_ns = 0;
+ 
+   // spi registers
+   rand spi_host_command_t    spi_host_command_reg;
+@@ -100,6 +101,7 @@
+ 
+ 
+   virtual task pre_start();
++    void'($value$plusargs("poll_delay_ns=%d", poll_delay_ns));
+     // sync monitor and scoreboard setting
+     cfg.m_spi_agent_cfg.en_monitor_checks = cfg.en_scb;
+     `uvm_info(`gfn, $sformatf("\n  base_vseq, %s monitor and scoreboard",
+@@ -264,7 +266,7 @@
+ 
+   // wait dut ready for new command
+   virtual task wait_ready_for_command();
+-    csr_spinwait(.ptr(ral.status.ready), .exp_data(1'b1));
++    csr_spinwait(.ptr(ral.status.ready), .exp_data(1'b1), .spinwait_delay_ns(poll_delay_ns));
+   endtask : wait_ready_for_command
+ 
+ 
+--- a/hw/ip/spi_host/dv/env/seq_lib/spi_host_event_vseq.sv
++++ b/hw/ip/spi_host/dv/env/seq_lib/spi_host_event_vseq.sv
+@@ -43,7 +43,7 @@
+       if(i == 0) check_event(ral.status.active, 1, 1);
+       csr_rd(.ptr(ral.status.txqd), .value(txqd));
+       `DV_CHECK_EQ(txqd, spi_host_ctrl_reg.tx_watermark - i)
+-      csr_spinwait(.ptr(ral.status.rxempty), .exp_data(0));
++      csr_spinwait(.ptr(ral.status.rxempty), .exp_data(0), .spinwait_delay_ns(poll_delay_ns));
+       if (txqd == (spi_host_ctrl_reg.tx_watermark - 1)) begin
+         check_event(ral.status.txwm, 1, 1);
+       end else if (txqd < (spi_host_ctrl_reg.tx_watermark - 1)) begin
+@@ -69,7 +69,7 @@
+             end
+             spi_send_trans(1);
+             csr_spinwait(.ptr(ral.status.txqd), .exp_data(0));
+-            csr_spinwait(.ptr(ral.status.rxqd), .exp_data(i+1));
++            csr_spinwait(.ptr(ral.status.rxqd), .exp_data(i+1), .spinwait_delay_ns(poll_delay_ns));
+           end
+           check_event(ral.status.rxwm, 1, 1);
+           if (spi_host_ctrl_reg.rx_watermark < SPI_HOST_RX_DEPTH) begin
+@@ -82,7 +82,7 @@
+             check_event(ral.status.rxfull, 0, 0);
+             spi_send_trans(1);
+             csr_spinwait(.ptr(ral.status.txqd), .exp_data(0));
+-            csr_spinwait(.ptr(ral.status.rxqd), .exp_data(i+1));
++            csr_spinwait(.ptr(ral.status.rxqd), .exp_data(i+1), .spinwait_delay_ns(poll_delay_ns));
+           end
+           check_event(ral.status.rxfull, 1, 1);
+           read_rx_fifo();
+--- a/hw/ip/spi_host/dv/env/seq_lib/spi_host_tx_rx_vseq.sv
++++ b/hw/ip/spi_host/dv/env/seq_lib/spi_host_tx_rx_vseq.sv
+@@ -38,7 +38,7 @@
+     bit rxempty;
+     spi_host_status_t status;
+ 
+-    csr_spinwait(.ptr(ral.status.rxempty), .exp_data(1'b0));
++    csr_spinwait(.ptr(ral.status.rxempty), .exp_data(1'b0), .spinwait_delay_ns(poll_delay_ns));
+     forever begin
+       do begin
+         csr_rd(.ptr(ral.status), .value(status));
+@@ -49,6 +49,7 @@
+       if (!status.active && status.rxempty && (status.rx_qd == 0)) begin
+         break;
+       end
++      if (status.rxempty && poll_delay_ns != 0) #(poll_delay_ns * 1ns);
+     end  // forever loop
+ 
+     // wait for all accesses to complete
