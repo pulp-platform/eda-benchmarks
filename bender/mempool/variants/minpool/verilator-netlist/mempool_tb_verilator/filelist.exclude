@@ -1,1 +1,3 @@
+../../main/hardware/src/mempool_tile.sv
+../../main/hardware/src/mempool_group.sv
 ../../main/hardware/src/mempool_system.sv

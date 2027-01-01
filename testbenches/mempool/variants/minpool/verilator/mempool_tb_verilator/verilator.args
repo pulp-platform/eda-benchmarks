@@ -2,7 +2,7 @@
 --exe
 --build
 --no-timing
---assert
+--hierarchical
 --output-split
 5000
 --unroll-count
