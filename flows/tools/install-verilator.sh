@@ -22,17 +22,12 @@ cxx=clang++-18
 case "$design" in
   ara.default)
     pin=06263ec724e7bf1fb0a0366b3aec54cd431c51d6 ;;
-  mempool.minpool|mempool.mempool|mempool.terapool|\
-  snitch_cluster.minimal|snitch_cluster.default|snitch_cluster.default_latch)
-    pin=f723789f4a0bfb841a7fb06f563931a73bda529e ;;
-  spatz.default)
-    mode=python
-    pin=5.48.0 ;;
   cheshire.default|cv32e40p.default|cva6.default|cvfpu.fp32_fma|cvfpu.full|\
-  ibex.minimal|ibex.full|ita.default|nvdla.top|opope.default|pulp_c910.default|\
-  redmule.default|serial_link.default|spi_host.default)
-    mode=python
-    pin=5.54.0 ;;
+  ibex.minimal|ibex.full|ita.default|mempool.minpool|mempool.mempool|mempool.terapool|\
+  nvdla.top|opope.default|pulp_c910.default|redmule.default|serial_link.default|\
+  snitch_cluster.minimal|snitch_cluster.default|snitch_cluster.default_latch|\
+  spatz.default|spi_host.default)
+    pin=f723789f4a0bfb841a7fb06f563931a73bda529e ;;
   *) printf 'No pinned simulator for design: %s\n' "$design" >&2; exit 2 ;;
 esac
 if [[ $print_pin == 1 ]]; then

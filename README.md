@@ -412,14 +412,12 @@ Use the simulation archive for the commands in this section and the simulation f
 
 Simulation requires Verilator, a C++ compiler, GNU Make, GNU `timeout`, Z3 (pinned version: 4.13.3), `libelf-dev`, MPFR/GMP development libraries, `pkg-config`, and lowRISC Spike (pinned commit: `aadf648`).
 
-RTL and post-synthesis simulation use the same Verilator version for each design. The prebuilt `verilator==5.54.0` package requires Python 3.11 or newer.
+RTL and post-synthesis simulation use the same Verilator version for each design.
 
 | Designs                            | Verilator pin                    |
 | ---------------------------------- | -------------------------------- |
 | Ara                                | 06263ec7 (5.047 development)     |
-| MemPool and Snitch Cluster         | f723789f (5.055 development)     |
-| Spatz                              | `verilator==5.48.0`              |
-| All other supported designs        | `verilator==5.54.0`              |
+| All other supported designs        | f723789f (5.055 development)     |
 
 Expose the Spike installation's `riscv-riscv`, `riscv-disasm`, and `riscv-fdt` pkg-config files before building:
 
@@ -433,7 +431,7 @@ The optional tool installation scripts are prepared for Linux x86-64. The pinned
 [JOBS=<workers>] bash tools/install-verilator.sh ibex.minimal [<installation-directory>]
 ```
 
-The installer avoids duplicating the same Verilator versions if already installed. Source builds require autoconf, bison, flex (including `libfl-dev` on Ubuntu), help2man, and Git. The source build defaults to `clang-18` and `clang++-18`. Set `CC` and `CXX` to select other compilers. Python-package installation requires Python (selectable via `PYTHON`) with `venv` and pip. The installed `verilator-cli` can be used without activating the venv. The runner supplies the Python package's required compiler settings automatically.
+The installer avoids duplicating the same Verilator versions if already installed. Source builds require autoconf, bison, flex (including `libfl-dev` on Ubuntu), help2man, and Git. The source build defaults to `clang-18` and `clang++-18`. Set `CC` and `CXX` to select other compilers.
 
 The pinned Spike build can be installed by the command below. The installer defaults to `tools/install/spike/` and prints the installation directory:
 
