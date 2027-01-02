@@ -53,7 +53,7 @@ jobs:
       - name: aig-opt/${{ inputs.exporter }}
         run: make -C benchmarks aig-opt AIG_SOURCE="$EXPORTER" AIG_OPT_COMMANDS="resyn; print_stats; time; if -v -y -K 6; print_stats; time; resyn2; print_stats; time"
       - name: aig-map/aig-opt/${{ inputs.exporter }}
-        run: make -C benchmarks aig-map AIG_SOURCE="aig-opt/$EXPORTER"
+        run: make -C benchmarks aig-map AIG_SOURCE="aig-opt/$EXPORTER" AIG_MAP_MODE=direct
       - uses: ./.github/actions/upload-netlist
         with:
           source: aig-map/aig-opt/${{ inputs.exporter }}

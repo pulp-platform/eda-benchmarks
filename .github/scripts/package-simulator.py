@@ -11,7 +11,8 @@ import tempfile
 parser = argparse.ArgumentParser()
 parser.add_argument('package', type=Path)
 parser.add_argument('target')
-parser.add_argument('--source', choices=('rtl', 'yosys', 'syn'), default='rtl')
+parser.add_argument('--source', default='rtl',
+                    choices=('rtl', 'yosys', 'syn', 'aig-map/aig-opt/yosys-aig', 'aig-map/aig-opt/syn-aig'))
 parser.add_argument('package_archive', type=Path)
 parser.add_argument('output', type=Path)
 args = parser.parse_args()

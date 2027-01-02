@@ -5,7 +5,7 @@ on:
     inputs:
       source:
         type: choice
-        options: [rtl, yosys, syn]
+        options: [rtl, yosys, syn, aig-map/aig-opt/yosys-aig, aig-map/aig-opt/syn-aig]
         default: rtl
       target:
         required: true
@@ -115,7 +115,8 @@ jobs:
         env:
           RELEASE: simulator-ci-${{ inputs.build_run_id || github.run_id }}
         run: |
-          archive="simulator-$DESIGN${TECH:+-$TECH-$NETLIST_SOURCE}.tar.gz"
+          slug=${NETLIST_SOURCE//\//-}
+          archive="simulator-$DESIGN${TECH:+-$TECH-$slug}.tar.gz"
           [[ $(gh release view "$RELEASE" --json isDraft --jq '.isDraft') == true ]] || {
             printf 'Simulator release %s must remain a draft.\n' "$RELEASE" >&2; exit 1;
           }

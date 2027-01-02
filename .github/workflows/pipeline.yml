@@ -33,7 +33,7 @@ on:
         type: boolean
         default: false
       verilator_netlist:
-        description: Simulate ASAP7 netlists from enabled Yosys and Syn flows
+        description: Simulate ASAP7 netlists from enabled synthesis flows
         type: boolean
         default: false
       repair_netlist:

@@ -5,10 +5,10 @@ on:
     inputs:
       source:
         type: choice
-        options: [rtl, yosys, syn]
+        options: [rtl, yosys, syn, aig-map/aig-opt/yosys-aig, aig-map/aig-opt/syn-aig]
         default: rtl
       synthesis_run_id:
-        description: Workflow run containing the ASAP7 netlist (Yosys or Syn only)
+        description: Workflow run containing the ASAP7 netlist
         type: string
         default: ''
       target:
@@ -20,7 +20,7 @@ on:
         type: string
         default: rtl
       synthesis_run_id:
-        description: Workflow run containing the ASAP7 netlist (Yosys or Syn only)
+        description: Workflow run containing the ASAP7 netlist
         type: string
         default: ''
       target:
@@ -100,7 +100,8 @@ jobs:
       - name: Archive simulators and license material
         id: archive
         run: |
-          archive="simulator-$DESIGN${TECH:+-$TECH-$NETLIST_SOURCE}.tar.gz"
+          slug=${NETLIST_SOURCE//\//-}
+          archive="simulator-$DESIGN${TECH:+-$TECH-$slug}.tar.gz"
           python3 .github/scripts/package-simulator.py benchmarks "$DESIGN" --source "$NETLIST_SOURCE" \
             "$BENCHMARK_ARCHIVE" "$RUNNER_TEMP/$archive"
           printf 'archive=%s\n' "$archive" >> "$GITHUB_OUTPUT"

@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       verilator_netlist:
-        description: Simulate ASAP7 netlists from enabled Yosys and Syn flows
+        description: Simulate ASAP7 netlists from enabled synthesis flows
         type: boolean
         default: false
       repair_netlist:
@@ -43,7 +43,7 @@ on:
         type: boolean
         default: false
       verilator_netlist:
-        description: Simulate ASAP7 netlists from enabled Yosys and Syn flows
+        description: Simulate ASAP7 netlists from enabled synthesis flows
         type: boolean
         default: false
       repair_netlist:
@@ -104,6 +104,20 @@ jobs:
     with:
       target: ${{ inputs.target }}
       source: syn
+  verilator_yosys_aig:
+    needs: yosys_aig
+    if: inputs.verilator_netlist && inputs.target != 'snitch_cluster.occamy'
+    uses: ./.github/workflows/verilator-target.yml
+    with:
+      target: ${{ inputs.target }}
+      source: aig-map/aig-opt/yosys-aig
+  verilator_syn_aig:
+    needs: syn_aig
+    if: inputs.verilator_netlist && inputs.target != 'snitch_cluster.occamy'
+    uses: ./.github/workflows/verilator-target.yml
+    with:
+      target: ${{ inputs.target }}
+      source: aig-map/aig-opt/syn-aig
   repair_yosys:
     needs: yosys
     if: inputs.repair_netlist
