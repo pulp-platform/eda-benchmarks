@@ -8,6 +8,7 @@ YOSYS_COMMAND ?= yosys
 ABC_COMMAND ?= yosys-abc
 AIG_SOURCE ?=
 AIG_OUTPUT ?=
+export AIG_OPT_COMMANDS ?=
 AIG_MAP_MODE ?= separate
 NETLIST_SOURCE ?=
 OPENROAD_COMMAND ?= openroad
@@ -123,7 +124,7 @@ help:
 	  '      [FUSEMACC=1] [PROBES=1] [INTRA_THREADS=1] [OPENROAD_COMMAND=openroad]' \
 	  '' \
 	  '  make aig-opt AIG_SOURCE=<directory>' \
-	  '      [AIG_OUTPUT=<directory>] [ABC_COMMAND=yosys-abc]' \
+	  '      [AIG_OUTPUT=<directory>] [AIG_OPT_COMMANDS=<commands>] [ABC_COMMAND=yosys-abc]' \
 	  '' \
 	  '  make aig-map TECH=<technology> AIG_SOURCE=<directory>' \
 	  '      [AIG_MAP_MODE=separate] [YOSYS_COMMAND=yosys] [ABC_COMMAND=yosys-abc]' \

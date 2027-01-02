@@ -32,6 +32,12 @@ abc=$(command -v -- "$abc_command") || {
 abc=$(realpath -- "$abc")
 library=$package_root/tools/abc_db/lazy_man_synth_library.aig
 [[ -f $library ]] || { printf 'Missing ABC LMS library: %s\n' "$library" >&2; exit 1; }
+if [[ -n ${AIG_OPT_COMMANDS:-} ]]; then
+  commands="$AIG_OPT_COMMANDS
+echo STAGE_custom; print_stats; time"
+else
+  commands="source \"$common_dir/aig-opt.script\""
+fi
 
 "$common_dir/backup.sh" "$results_dir" "$log_file" "$report_dir"
 mkdir -p -- "$results_dir" "$(dirname -- "$log_file")" "$report_dir"
@@ -43,10 +49,13 @@ for module in "${modules[@]}"; do
   printf '===== %s =====\n' "$module" >> "$log_file"
   abc_status=0
   "$abc" -f /dev/stdin >> "$log_file" 2>&1 <<ABC || abc_status=$?
+source "$common_dir/aig-opt-aliases.script"
 rec_start3 "$library"
 echo STAGE_load_lms_library; time
 read_aiger "$source_aig"
-source "$common_dir/aig-opt.script"
+strash
+echo STAGE_read_aig_and_strash; print_stats; time
+$commands
 write_aiger -s "$output_aig"
 echo ABC_COMPLETE_$module
 ABC

@@ -378,7 +378,7 @@ make aig-opt DESIGN=serial_link.default AIG_SOURCE=yosys-aig
 make aig-opt DESIGN=serial_link.default AIG_SOURCE=syn-aig
 ```
 
-The ABC path can be specified by `ABC_COMMAND` (default `yosys-abc`). The target optimizes each AIG in `results/<AIG_SOURCE>/` by running `resyn`, LMS, `if -K 6`, `mfs2`, `strash`, `resyn`, LMS, `resyn2`, LMS, and `resyn2rs` in that order. Each LMS step runs `if -y -K 6` using the precomputed AIG database `tools/abc_db/lazy_man_synth_library.aig`. Set `AIG_OUTPUT` to name the output subdirectory. It defaults to `AIG_SOURCE`. The target writes the optimized AIGs, unchanged JSON files, and `modules.txt` to `results/aig-opt/<output>/`, the ABC transcript to `logs/aig-opt/<output>.log`, and the formatted report to `reports/aig-opt/<output>/`.
+The ABC path can be specified by `ABC_COMMAND` (default `yosys-abc`). By default, the target optimizes each AIG in `results/<AIG_SOURCE>/` by running `resyn`, LMS, `if -K 6`, `mfs2`, `strash`, `resyn`, LMS, `resyn2`, LMS, and `resyn2rs` in that order. Each LMS step runs `if -y -K 6` using the precomputed AIG database `tools/abc_db/lazy_man_synth_library.aig`. Alternatively, set `AIG_OPT_COMMANDS` to specify the sequence of ABC commands to apply. Set `AIG_OUTPUT` to name the output subdirectory. It defaults to `AIG_SOURCE`. The target writes the optimized AIGs, unchanged JSON files, and `modules.txt` to `results/aig-opt/<output>/`, the ABC transcript to `logs/aig-opt/<output>.log`, and the formatted report to `reports/aig-opt/<output>/`.
 
 #### Map an exported AIG
 
