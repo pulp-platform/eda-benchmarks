@@ -84,8 +84,19 @@ jobs:
           SIMULATOR: ${{ steps.verilator.outputs.command }}
         run: |
           export PKG_CONFIG_PATH="$RUNNER_TEMP/spike/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          make -k -j"$(nproc)" -C benchmarks "$FLOW" \
-            VERILATOR_COMMAND="$SIMULATOR" VERILATOR_MODE=build
+          build_simulators() {
+            make -k -j"$(nproc)" -C benchmarks "$FLOW" \
+              VERILATOR_COMMAND="$SIMULATOR" VERILATOR_MODE=build "$@"
+          }
+          if [[ $DESIGN == ibex.full && $FLOW == verilator-netlist ]]; then
+            status=0
+            for filelist in benchmarks/ibex/variants/full/verilator/*/filelist.f; do
+              test_dir=${filelist%/*}
+              build_simulators TEST="${test_dir##*/}" || status=$?
+            done
+            exit "$status"
+          fi
+          build_simulators
       - name: Archive simulators and license material
         id: archive
         run: |
