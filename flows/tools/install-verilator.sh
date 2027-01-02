@@ -24,7 +24,7 @@ case "$design" in
     pin=06263ec724e7bf1fb0a0366b3aec54cd431c51d6 ;;
   mempool.minpool|mempool.mempool|mempool.terapool|\
   snitch_cluster.minimal|snitch_cluster.default|snitch_cluster.default_latch)
-    pin=54465094b3a83d3d00ecc598306ea0029e395bc6 ;;
+    pin=f723789f4a0bfb841a7fb06f563931a73bda529e ;;
   spatz.default)
     mode=python
     pin=5.48.0 ;;
