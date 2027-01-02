@@ -16,8 +16,8 @@ flow=aig-map
 source=${AIG_SOURCE:?AIG_SOURCE is required}
 export BENCH_AIG_MAP_MODE=${AIG_MAP_MODE-separate}
 case $BENCH_AIG_MAP_MODE in
-  together|separate) ;;
-  *) printf 'AIG_MAP_MODE must be together or separate\n' >&2; exit 2 ;;
+  together|separate|direct) ;;
+  *) printf 'AIG_MAP_MODE must be separate, together or direct\n' >&2; exit 2 ;;
 esac
 variant_dir=$package_root/${BENCH_DESIGN%%.*}/variants/${BENCH_DESIGN#*.}
 source_dir=$variant_dir/results/$source
@@ -49,6 +49,17 @@ trap 'printf "AIG mapping intermediates preserved in %s\n" "$work_dir" >&2' EXIT
   for module in "${modules[@]}"; do
     cd -- "$work_dir/$module"
     BENCH_TOP=$module "${yosys_command[@]}" -Q -c "$common_dir/aig-map.tcl"
+    if [[ $BENCH_AIG_MAP_MODE == direct ]]; then
+      "$abc" -c 'read_aiger comb.aig; write_blif comb.blif'
+      cat comb.blif >> joint.blif
+      "$abc" -f /dev/stdin <<ABC
+source libraries.script
+read_blif joint.blif
+source "$common_dir/aig-map.script"
+write_verilog mapped.v
+ABC
+      cat top.v mapped.v > "$results_dir/$module.v"
+    fi
   done
 ) 2>&1 | tee "$log_file"
 printf '%s.v\n' "${modules[@]}" > "$results_dir/filelist.f"

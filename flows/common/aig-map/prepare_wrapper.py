@@ -88,7 +88,7 @@ def prepare_wrappers(source, output, work_dir, mode, modules):
         if boundary['top'] != module:
             raise ValueError(f'Unexpected top in {module}.json')
         aig = source / f'{module}.aig'
-        if mode == 'separate':
+        if mode != 'together':
             removed_outputs = prune_outputs(work, aig)
         else:
             (work / 'comb.aig').symlink_to(aig.absolute())
@@ -105,7 +105,7 @@ if __name__ == '__main__':
     parser.add_argument('source', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('work_dir', type=Path)
-    parser.add_argument('mode', choices=['separate', 'together'])
+    parser.add_argument('mode', choices=['separate', 'together', 'direct'])
     parser.add_argument('modules', nargs='+')
     args = parser.parse_args()
     prepare_wrappers(args.source, args.output, args.work_dir, args.mode, args.modules)

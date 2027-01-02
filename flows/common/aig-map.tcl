@@ -14,10 +14,14 @@ proc map_sequential_cells {} {
 yosys read_verilog -lib blackboxes.v
 yosys read_verilog -sv -icells wrapper.v
 
-if {$env(BENCH_AIG_MAP_MODE) eq "separate"} {
+if {$env(BENCH_AIG_MAP_MODE) ne "together"} {
     yosys read_verilog -lib comb_stub.v
     yosys hierarchy -check -top $env(BENCH_TOP)
     map_sequential_cells
+    if {$env(BENCH_AIG_MAP_MODE) eq "direct"} {
+        source [file join [file dirname [info script]] aig-map export.tcl]
+        return
+    }
     yosys read_aiger -module_name imported_comb comb.aig
     yosys chtype -map comb imported_comb
 } else {
@@ -28,7 +32,7 @@ yosys flatten
 if {$env(BENCH_AIG_MAP_MODE) eq "together"} {
     map_sequential_cells
 }
-yosys abc -exe $env(BENCH_ABC_COMMAND) {*}$tech_cell_args -script {+strash;&get,-n;&nf;&put}
+yosys abc -exe $env(BENCH_ABC_COMMAND) {*}$tech_cell_args -script [file join [file dirname [info script]] aig-map.script]
 yosys opt_clean
 yosys stat {*}$liberty_args
 yosys write_verilog -noattr [file join $env(BENCH_RESULTS_DIR) $env(BENCH_TOP).v]

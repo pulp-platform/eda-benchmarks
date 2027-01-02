@@ -391,6 +391,8 @@ make aig-map DESIGN=serial_link.default TECH=asap7 AIG_SOURCE=aig-opt/yosys-aig 
 
 `aig-map` maps each module independently in Yosys. The default, `AIG_MAP_MODE=separate`, restores constant, pass-through, duplicate, and complementary AIG outputs in the wrapper, then runs `opt` and maps sequential cells before importing the AIG of the combinational part. With `AIG_MAP_MODE=together`, the flow imports the AIG before running `opt` and mapping sequential cells. Both modes then run the ABC mapping pass, mapping the AIG logic together with any logic introduced during flop mapping. Mapped netlists are written to `<design>/variants/<variant>/<technology>/results/aig-map/<AIG_SOURCE>/<module>.v`.
 
+Alternatively, `AIG_MAP_MODE=direct` maps sequential cells as in `separate`. ABC reads the original combinational logic and the logic added during sequential mapping as a hierarchical BLIF file, flattens them, and maps them together. The output file contains the sequential wrapper and a `<module>_comb` child module written by ABC.
+
 The target uses Python 3, `YOSYS_COMMAND`, `ABC_COMMAND`, and the selected technology's Yosys Liberty setup. Alongside the netlists, `aig-map` writes `filelist.f` following the Yosys read order, black-box stubs in `blackboxes.v`, and the original macro types and port definitions in `blackboxes.json`. The log is `<design>/variants/<variant>/<technology>/logs/aig-map/<AIG_SOURCE>.log`.
 
 #### Repair and evaluate a mapped netlist
