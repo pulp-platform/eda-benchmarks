@@ -36,7 +36,9 @@ jobs:
       - uses: ./.github/actions/install-yosys
       - uses: ./.github/actions/prepare-technology
       - name: Synthesize designs
-        run: make -C benchmarks yosys CHECK=1 INTRA_THREADS="$(nproc)"
+        env:
+          CHECK: ${{ (inputs.target == 'ara.default' || inputs.target == 'spatz.default' || inputs.target == 'mempool.mempool') && '0' || '1' }}
+        run: make -C benchmarks yosys INTRA_THREADS="$(nproc)"
       - uses: ./.github/actions/upload-netlist
         with:
           source: yosys

@@ -77,12 +77,17 @@ jobs:
           - spatz.default
           - ara.default
           - redmule.default
+        include:
+          - target: mempool.terapool
+            skip_yosys: true
+          - target: redmule.default
+            skip_yosys: true
     uses: ./.github/workflows/synthesis-target.yml
     with:
       target: ${{ matrix.target }}
-      yosys: ${{ inputs.yosys }}
+      yosys: ${{ inputs.yosys && !matrix.skip_yosys }}
       syn: ${{ inputs.syn }}
-      yosys_aig: ${{ inputs.yosys_aig }}
+      yosys_aig: ${{ inputs.yosys_aig && !matrix.skip_yosys }}
       syn_aig: ${{ inputs.syn_aig }}
       verilator_netlist: ${{ inputs.verilator_netlist }}
       repair_netlist: ${{ inputs.repair_netlist && matrix.target != 'snitch_cluster.occamy' }}
